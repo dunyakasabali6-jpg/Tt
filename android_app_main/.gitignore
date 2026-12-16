@@ -1,0 +1,13 @@
+# Gradle and Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+
+# Local release signing material — keep a secure backup; never commit it.
+.signing/
+
+# Generated packages
+*.apk
+*.aab

@@ -1,0 +1,5 @@
+-keep class com.easycolab.tv.** { *; }
+-keep class fi.iki.elonen.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn fi.iki.elonen.**

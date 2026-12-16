@@ -1,0 +1,54 @@
+name: Build EasyColab release APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build signed release APK
+        working-directory: android_app_main
+        run: |
+          chmod +x gradlew build_android_apk.sh
+          bash build_android_apk.sh
+
+      - name: Verify APK
+        run: |
+          test -f EasyColab-Android.apk
+          unzip -t EasyColab-Android.apk >/dev/null
+          unzip -Z1 EasyColab-Android.apk | grep -Fx "assets/panel.html"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="v${VERSION}"
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" EasyColab-Android.apk --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "${TAG}" EasyColab-Android.apk \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "EasyColab ${TAG}" \
+              --notes "EasyColab Android TV release ${TAG}"
+          fi
