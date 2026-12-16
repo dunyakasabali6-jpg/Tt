@@ -26,6 +26,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -107,6 +108,20 @@ data class NativeTvTelemetry(
     val driveMounted: Boolean? = null
 )
 
+data class NativeTvFileEntry(
+    val name: String,
+    val path: String,
+    val type: String,
+    val size: Long,
+    val lastModified: String
+)
+
+data class NativeTvDownloadedFile(
+    val name: String,
+    val mimeType: String,
+    val bytes: ByteArray
+)
+
 private data class StoredOAuthCredentials(
     var accessToken: String,
     var refreshToken: String,
@@ -132,6 +147,9 @@ class ColabBridgeException(message: String, val httpCode: Int = 0) : Exception(m
 class ColabNativeBridge private constructor(context: Context) {
 
     companion object {
+        private const val MAX_TV_DOWNLOAD_BYTES = 20 * 1024 * 1024
+        private const val MAX_TV_DOWNLOAD_JSON_BYTES = 28 * 1024 * 1024
+
         @Volatile
         private var INSTANCE: ColabNativeBridge? = null
 
@@ -200,7 +218,7 @@ class ColabNativeBridge private constructor(context: Context) {
     @Volatile private var injectedKernelId: String? = null
     @Volatile private var helperKernelId: String? = null
 
-    // 32-bit armeabi-v7a RAM dostu sıkı OkHttp havuzu
+    // Tight OkHttp pool for 32-bit armeabi-v7a memory efficiency
     private val httpClient = OkHttpClient.Builder()
         .connectionPool(ConnectionPool(2, 30, TimeUnit.SECONDS))
         .dispatcher(Dispatcher().apply {
@@ -262,7 +280,7 @@ class ColabNativeBridge private constructor(context: Context) {
         val cid = inner.optString("client_id", "").trim()
         val sec = inner.optString("client_secret", "").trim()
         if (cid.isEmpty() || sec.isEmpty()) {
-            throw ColabBridgeException("JSON içinde client_id veya client_secret eksik.")
+            throw ColabBridgeException("JSON is missing client_id or client_secret.")
         }
         val redirects = inner.optJSONArray("redirect_uris") ?: JSONArray()
         val saved = JSONObject()
@@ -363,6 +381,11 @@ class ColabNativeBridge private constructor(context: Context) {
 
                 val client = loadActiveOAuthClientDetail()
                 val scopesToRequest = activeScopes()
+                val activePort = hostHeader
+                    ?.substringAfterLast(':', "")
+                    ?.toIntOrNull()
+                    ?.takeIf { it in 1024..65535 }
+                    ?: TvPanelServerHost.activePort
                 val redirectUri = if (client.isCustom) {
                     if (client.clientType == "web") {
                         val expected = hostHeader?.takeIf { it.isNotBlank() }?.let { "http://$it/api/oauth/callback" }
@@ -371,10 +394,10 @@ class ColabNativeBridge private constructor(context: Context) {
                             client.redirectUris.firstOrNull { it.startsWith("http") } != null ->
                                 client.redirectUris.first { it.startsWith("http") }
                             expected != null -> expected
-                            else -> "http://127.0.0.1:8080/api/oauth/callback"
+                            else -> "http://127.0.0.1:$activePort/api/oauth/callback"
                         }
                     } else {
-                        "http://127.0.0.1:8080/oauth2callback"
+                        "http://127.0.0.1:$activePort/oauth2callback"
                     }
                 } else {
                     remoteRedirectUri
@@ -409,7 +432,7 @@ class ColabNativeBridge private constructor(context: Context) {
         withContext(Dispatchers.IO) {
             val trimmed = rawInput.trim()
             if (trimmed.isEmpty()) {
-                return@withContext NativeAuthStatus(ok = false, loggedIn = false, email = "", error = "Yetkilendirme kodu boş.")
+                return@withContext NativeAuthStatus(ok = false, loggedIn = false, email = "", error = "Authorization code is empty.")
             }
 
             var code = trimmed
@@ -492,7 +515,7 @@ class ColabNativeBridge private constructor(context: Context) {
                 }
                 fetchAuthStatus()
             } catch (e: Exception) {
-                NativeAuthStatus(ok = false, loggedIn = false, email = "", error = e.message ?: "Ağ hatası")
+                NativeAuthStatus(ok = false, loggedIn = false, email = "", error = e.message ?: "Network error")
             }
         }
 
@@ -513,13 +536,13 @@ class ColabNativeBridge private constructor(context: Context) {
 
     private suspend fun validAccessToken(): StoredOAuthCredentials = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val creds = loadCredentials() ?: throw ColabBridgeException("Google hesabı bağlı değil.")
+            val creds = loadCredentials() ?: throw ColabBridgeException("Google account is not connected.")
             val nowSec = System.currentTimeMillis() / 1000.0
             if (nowSec < creds.expiryTimestamp && creds.accessToken.isNotEmpty()) {
                 return@withLock creds
             }
             if (creds.refreshToken.isEmpty()) {
-                throw ColabBridgeException("Oturum süresi doldu; lütfen yeniden giriş yapın.")
+                throw ColabBridgeException("Session expired; please sign in again.")
             }
 
             val form = FormBody.Builder()
@@ -534,11 +557,11 @@ class ColabNativeBridge private constructor(context: Context) {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw ColabBridgeException("Google Token yenilenemedi (HTTP ${resp.code}).")
+                    throw ColabBridgeException("Could not refresh the Google token (HTTP ${resp.code}).")
                 }
                 val json = JSONObject(resp.body?.string().orEmpty())
                 val newToken = json.optString("access_token", "")
-                if (newToken.isEmpty()) throw ColabBridgeException("Boş yenilenmiş token.")
+                if (newToken.isEmpty()) throw ColabBridgeException("Empty refreshed token.")
                 val expiresIn = json.optDouble("expires_in", 3500.0)
                 creds.accessToken = newToken
                 creds.expiryTimestamp = System.currentTimeMillis() / 1000.0 + expiresIn - 60.0
@@ -584,7 +607,7 @@ class ColabNativeBridge private constructor(context: Context) {
             if (!resp.isSuccessful) {
                 if (resp.code == 412) {
                     throw ColabBridgeException(
-                        "Aktif Colab örnek limiti doldu (HTTP 412). Önce 'Bağlantıyı kes' yapın.",
+                        "Active Colab runtime limit reached (HTTP 412). Disconnect first.",
                         412
                     )
                 }
@@ -626,7 +649,7 @@ class ColabNativeBridge private constructor(context: Context) {
                 activeAssignments = count
             )
         } catch (e: ColabBridgeException) {
-            if (e.message?.contains("bağlı değil") == true) {
+            if (e.message?.contains("not connected") == true) {
                 NativeAuthStatus(ok = true, loggedIn = false, email = "")
             } else {
                 NativeAuthStatus(ok = false, loggedIn = true, email = stored.email, error = e.message)
@@ -677,8 +700,8 @@ class ColabNativeBridge private constructor(context: Context) {
         val isCpu = gpuType.equals("CPU", ignoreCase = true)
         val accel = if (isCpu) "CPU" else "T4"
         onLog(
-            if (isCpu) "Google Colab hesabından CPU örneği talep ediliyor..."
-            else "Google Colab hesabından T4 GPU örneği talep ediliyor..."
+            if (isCpu) "Requesting a CPU runtime from Google Colab..."
+            else "Requesting a T4 GPU runtime from Google Colab..."
         )
 
         suspend fun performAssign(highMem: Boolean): JSONObject {
@@ -692,7 +715,7 @@ class ColabNativeBridge private constructor(context: Context) {
             if (getResp.has("runtimeProxyInfo")) return getResp
             val xsrf = getResp.optString("token", "")
             if (xsrf.isEmpty()) {
-                throw ColabBridgeException("Örnek atama jetonu alınamadı; kota veya bakiye durumunu kontrol edin.")
+                throw ColabBridgeException("Runtime assignment token could not be retrieved; check quota or balance.")
             }
             return colabTunnelRequest(
                 "/tun/m/assign",
@@ -715,12 +738,12 @@ class ColabNativeBridge private constructor(context: Context) {
         if (endpoint.isEmpty() || proxyToken.isEmpty() || proxyUrl.isEmpty()) {
             val outcome = resp.optString("outcome", "")
             val detail = if (outcome.isNotEmpty()) " ($outcome)" else ""
-            throw ColabBridgeException("Örnek ayrılamadı$detail. Kota veya GPU uygunluğunu kontrol edin.")
+            throw ColabBridgeException("Runtime could not be assigned$detail. Check quota or GPU availability.")
         }
 
         val rec = RuntimeSessionRecord("easycolab", proxyToken, proxyUrl, endpoint, accel)
         saveSessionRecord(rec)
-        onLog("$accel örneği ayrıldı ($endpoint). Çalışma zamanı bekleniyor...")
+        onLog("$accel runtime assigned ($endpoint). Waiting for the runtime...")
         return rec
     }
 
@@ -815,9 +838,9 @@ class ColabNativeBridge private constructor(context: Context) {
                 .build()
 
             httpClient.newCall(startReq).execute().use { resp ->
-                if (!resp.isSuccessful) throw ColabBridgeException("Jupyter çekirdeği başlatılamadı (HTTP ${resp.code})", resp.code)
+                if (!resp.isSuccessful) throw ColabBridgeException("Jupyter kernel could not be started (HTTP ${resp.code})", resp.code)
                 val kid = JSONObject(resp.body?.string().orEmpty()).optString("id", "")
-                if (kid.isEmpty()) throw ColabBridgeException("Boş çekirdek kimliği.")
+                if (kid.isEmpty()) throw ColabBridgeException("Empty kernel ID.")
                 kid
             }
         }
@@ -861,10 +884,10 @@ class ColabNativeBridge private constructor(context: Context) {
                 .build()
             httpClient.newCall(startReq).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw ColabBridgeException("Yardımcı çekirdek başlatılamadı (HTTP ${resp.code}).", resp.code)
+                    throw ColabBridgeException("Helper kernel could not be started (HTTP ${resp.code}).", resp.code)
                 }
                 val kid = JSONObject(resp.body?.string().orEmpty()).optString("id", "")
-                if (kid.isEmpty()) throw ColabBridgeException("Boş yardımcı çekirdek kimliği.")
+                if (kid.isEmpty()) throw ColabBridgeException("Empty helper kernel ID.")
                 helperKernelId = kid
                 kid
             }
@@ -1162,14 +1185,14 @@ class ColabNativeBridge private constructor(context: Context) {
 
         def _easycolab_upload(target_dir=None):
             req_payload = json.dumps({
-                "prompt": "Bir veya daha fazla dosya seçin",
+                "prompt": "Select one or more files",
                 "multiple": True,
                 "target_dir": target_dir or "/content"
             }, ensure_ascii=False)
             raw = builtins.input("__EASYCOLAB_UPLOAD__:" + req_payload)
             info = json.loads(raw) if raw else {}
             if info.get("cancel"):
-                print("Dosya yükleme iptal edildi.")
+                print("File upload canceled.")
                 return {}
             result = {}
             for item in info.get("files", []):
@@ -1185,7 +1208,7 @@ class ColabNativeBridge private constructor(context: Context) {
                     with open(src_path, "rb") as fp:
                         data = fp.read()
                     result[name] = data
-                    print(f"Alındı: {src_path} ({len(data)} bayt)")
+                    print(f"Received: {src_path} ({len(data)} bytes)")
             return result
 
         _easycolab_upload.__name__ = "upload"
@@ -1196,11 +1219,11 @@ class ColabNativeBridge private constructor(context: Context) {
             _orig_drive_mount = getattr(_gcd, "mount", None)
             def _easycolab_drive_mount(mountpoint="/content/drive", force_remount=False, timeout_ms=120000, readonly=False):
                 if os.path.ismount("/content/drive/MyDrive"):
-                    print("Google Drive zaten bağlı: /content/drive/MyDrive")
+                    print("Google Drive already mounted: /content/drive/MyDrive")
                     return
                 if _orig_drive_mount is not None:
                     return _orig_drive_mount(mountpoint, force_remount=force_remount, timeout_ms=timeout_ms, readonly=readonly)
-                raise RuntimeError("Drive bağlı değil; paneldeki 'Drive’ı yeniden bağla' butonunu kullanın.")
+                raise RuntimeError("Drive is not mounted; use Reconnect Drive in the panel.")
             _gcd.mount = _easycolab_drive_mount
         except Exception:
             pass
@@ -1231,7 +1254,7 @@ class ColabNativeBridge private constructor(context: Context) {
         validAccessToken()
         val requestedTarget = if (gpuType.equals("CPU", ignoreCase = true)) "CPU" else "T4"
 
-        onLog("Colab hesabındaki mevcut örnekler kontrol ediliyor...")
+        onLog("Checking existing runtimes in the Colab account...")
         val assignments = try { listAssignments() } catch (_: Exception) { null }
         var activeSession = loadSessionRecord()
 
@@ -1264,14 +1287,14 @@ class ColabNativeBridge private constructor(context: Context) {
 
         activeSession?.let { cur ->
             if (!cur.accelerator.equals(requestedTarget, ignoreCase = true)) {
-                onLog("Mevcut [${cur.accelerator}] örneği kapatılıp [$requestedTarget] talep ediliyor...")
+                onLog("Stopping the current [${cur.accelerator}] runtime and requesting [$requestedTarget]...")
                 unassignEndpoint(cur.endpoint)
                 saveSessionRecord(null)
                 activeSession = null
             } else {
-                onLog("Mevcut [$requestedTarget] örneği doğrulanıyor (${cur.endpoint})...")
+                onLog("Verifying the current [$requestedTarget] runtime (${cur.endpoint})...")
                 if (!waitForRuntimeReady(cur, 15_000L)) {
-                    onLog("Eski örnek yanıt vermedi; temizlenip yeni örnek açılıyor...")
+                    onLog("The old runtime did not respond; cleaning up and starting a new runtime...")
                     unassignEndpoint(cur.endpoint)
                     saveSessionRecord(null)
                     activeSession = null
@@ -1280,13 +1303,13 @@ class ColabNativeBridge private constructor(context: Context) {
         }
 
         val targetSession = activeSession ?: allocateFreshSession(requestedTarget, onLog).also { created ->
-            onLog("Jupyter proxy bağlantısının hazır olması bekleniyor...")
+            onLog("Waiting for the Jupyter proxy connection to become ready...")
             if (!waitForRuntimeReady(created, 60_000L)) {
-                throw ColabBridgeException("Colab çalışma zamanı hazır olmadı (zaman aşımı).")
+                throw ColabBridgeException("Colab runtime did not become ready (timeout).")
             }
         }
 
-        onLog("Python 3 çekirdeği başlatılıyor...")
+        onLog("Starting Python 3 kernel...")
         val kernelId = resolveOrStartKernelId(targetSession, cleanExtra = true)
         val sessionId = targetSession.sessionId ?: UUID.randomUUID().toString().lowercase(Locale.US)
         val updated = targetSession.copy(kernelId = kernelId, sessionId = sessionId)
@@ -1297,7 +1320,7 @@ class ColabNativeBridge private constructor(context: Context) {
     }
 
     suspend fun unassignTvRuntimes(onLog: ((String) -> Unit)? = null): Int = withContext(Dispatchers.IO) {
-        if (loadCredentials() == null) throw ColabBridgeException("Google hesabı bağlı değil.")
+        if (loadCredentials() == null) throw ColabBridgeException("Google account is not connected.")
         val endpoints = linkedSetOf<String>()
         loadSessionRecord()?.endpoint?.takeIf { it.isNotEmpty() }?.let { endpoints.add(it) }
         for (item in listAssignments()) {
@@ -1306,7 +1329,7 @@ class ColabNativeBridge private constructor(context: Context) {
         }
         var stoppedCount = 0
         for (ep in endpoints) {
-            onLog?.invoke("Colab örneği serbest bırakılıyor: $ep")
+            onLog?.invoke("Releasing Colab runtime: $ep")
             unassignEndpoint(ep)
             stoppedCount++
         }
@@ -1429,7 +1452,7 @@ class ColabNativeBridge private constructor(context: Context) {
         code: String,
         onEvent: (KernelStreamEvent) -> Unit
     ) = withContext(Dispatchers.IO) {
-        val session = loadSessionRecord() ?: throw ColabBridgeException("Aktif Colab oturumu bulunamadı.")
+        val session = loadSessionRecord() ?: throw ColabBridgeException("No active Colab runtime found.")
         val kid = session.kernelId ?: resolveOrStartKernelId(session, cleanExtra = false)
         val sid = session.sessionId ?: UUID.randomUUID().toString().lowercase(Locale.US)
         val active = session.copy(kernelId = kid, sessionId = sid).also { saveSessionRecord(it) }
@@ -1473,7 +1496,7 @@ class ColabNativeBridge private constructor(context: Context) {
     }
 
     suspend fun interruptTvKernel() = withContext(Dispatchers.IO) {
-        val session = loadSessionRecord() ?: throw ColabBridgeException("Aktif Colab oturumu bulunamadı.")
+        val session = loadSessionRecord() ?: throw ColabBridgeException("No active Colab runtime found.")
         val kid = session.kernelId ?: resolveOrStartKernelId(session, cleanExtra = false)
         val url = "${session.url.trimEnd('/')}/api/kernels/$kid/interrupt".toHttpUrl().newBuilder()
             .addQueryParameter("authuser", "0")
@@ -1488,12 +1511,12 @@ class ColabNativeBridge private constructor(context: Context) {
             .header("Authorization", "Bearer ${session.token}")
             .build()
         httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw ColabBridgeException("Çekirdek durdurulamadı (HTTP ${resp.code}).", resp.code)
+            if (!resp.isSuccessful) throw ColabBridgeException("Could not interrupt the kernel (HTTP ${resp.code}).", resp.code)
         }
     }
 
     suspend fun restartTvKernel(): String = withContext(Dispatchers.IO) {
-        val session = loadSessionRecord() ?: throw ColabBridgeException("Aktif Colab oturumu bulunamadı.")
+        val session = loadSessionRecord() ?: throw ColabBridgeException("No active Colab runtime found.")
         injectedKernelId = null
         val oldKid = session.kernelId ?: resolveOrStartKernelId(session, cleanExtra = false)
         val url = "${session.url.trimEnd('/')}/api/kernels/$oldKid/restart".toHttpUrl().newBuilder()
@@ -1514,7 +1537,7 @@ class ColabNativeBridge private constructor(context: Context) {
             if (resp.code == 404 || resp.code == 410) {
                 nextKernelId = resolveOrStartKernelId(session.copy(kernelId = null), cleanExtra = true)
             } else if (!resp.isSuccessful) {
-                throw ColabBridgeException("Çekirdek yeniden başlatılamadı (HTTP ${resp.code}).", resp.code)
+                throw ColabBridgeException("Could not restart the kernel (HTTP ${resp.code}).", resp.code)
             } else {
                 val body = resp.body?.string().orEmpty()
                 val returnedId = try { JSONObject(body).optString("id", "") } catch (_: Exception) { "" }
@@ -1572,6 +1595,172 @@ class ColabNativeBridge private constructor(context: Context) {
             addQueryParameter("colab-runtime-proxy-token", session.token)
         }.build()
 
+    private fun sanitizeWorkspacePath(rawPath: String, allowRoot: Boolean): String {
+        require(!rawPath.contains('\\') && !rawPath.contains('\u0000')) { "Invalid file path." }
+        val parts = rawPath.trim().trim('/').split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.any { it == ".." }) throw ColabBridgeException("Invalid file path.")
+        val normalized = if (parts.isEmpty()) "content" else parts.joinToString("/")
+        if (normalized != "content" && !normalized.startsWith("content/")) {
+            throw ColabBridgeException("Only paths under /content are accessible.")
+        }
+        if (!allowRoot && normalized == "content") {
+            throw ColabBridgeException("No file path was provided for download.")
+        }
+        return normalized
+    }
+
+    suspend fun listTvWorkspaceFiles(rawPath: String): Pair<String, List<NativeTvFileEntry>> =
+        withContext(Dispatchers.IO) {
+            val session = loadSessionRecord()
+                ?: throw ColabBridgeException("No active Colab runtime found.")
+            val cleanPath = sanitizeWorkspacePath(rawPath, allowRoot = true)
+            val url = buildColabContentsUrl(session, cleanPath).newBuilder()
+                .addQueryParameter("content", "1")
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .header("X-Colab-Client-Agent", "colab-cli")
+                .header("X-Colab-Runtime-Proxy-Token", session.token)
+                .header("Authorization", "Bearer ${session.token}")
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw ColabBridgeException("Could not list files (HTTP ${response.code}).", response.code)
+                }
+                val root = JSONObject(response.body?.string().orEmpty())
+                val content = root.optJSONArray("content") ?: return@withContext cleanPath to emptyList()
+                val entries = ArrayList<NativeTvFileEntry>(content.length())
+                for (i in 0 until content.length()) {
+                    val item = content.optJSONObject(i) ?: continue
+                    val name = item.optString("name", "").trim()
+                    if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) continue
+                    val entryPath = try {
+                        sanitizeWorkspacePath(item.optString("path", "$cleanPath/$name"), allowRoot = false)
+                    } catch (_: ColabBridgeException) {
+                        continue
+                    }
+                    if (entryPath.substringBeforeLast('/') != cleanPath) continue
+                    entries.add(
+                        NativeTvFileEntry(
+                            name = name,
+                            path = entryPath,
+                            type = if (item.optString("type") == "directory") "directory" else "file",
+                            size = if (item.has("size") && !item.isNull("size")) item.optLong("size", 0L) else 0L,
+                            lastModified = item.optString("last_modified", "")
+                        )
+                    )
+                }
+                cleanPath to entries.sortedWith(
+                    compareBy<NativeTvFileEntry> { it.type != "directory" }.thenBy { it.name.lowercase(Locale.US) }
+                )
+            }
+        }
+
+    suspend fun downloadTvWorkspaceFile(rawPath: String): NativeTvDownloadedFile =
+        withContext(Dispatchers.IO) {
+            val session = loadSessionRecord()
+                ?: throw ColabBridgeException("No active Colab runtime found.")
+            val cleanPath = sanitizeWorkspacePath(rawPath, allowRoot = false)
+            val baseUrl = buildColabContentsUrl(session, cleanPath)
+            val headers = mapOf(
+                "X-Colab-Client-Agent" to "colab-cli",
+                "X-Colab-Runtime-Proxy-Token" to session.token,
+                "Authorization" to "Bearer ${session.token}"
+            )
+            var fileName = cleanPath.substringAfterLast('/')
+            val metadataRequest = Request.Builder()
+                .url(baseUrl.newBuilder().addQueryParameter("content", "0").build())
+                .get()
+                .header("Accept", "application/json")
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .build()
+
+            httpClient.newCall(metadataRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw ColabBridgeException("Could not retrieve file information (HTTP ${response.code}).", response.code)
+                }
+                val metadata = JSONObject(response.body?.string().orEmpty())
+                if (metadata.optString("type") == "directory") {
+                    throw ColabBridgeException("A folder cannot be downloaded directly.")
+                }
+                fileName = metadata.optString("name", fileName).ifBlank { fileName }
+                val size = if (metadata.has("size") && !metadata.isNull("size")) metadata.optLong("size", 0L) else 0L
+                if (size > MAX_TV_DOWNLOAD_BYTES) {
+                    throw ColabBridgeException("Files larger than 20 MB cannot be downloaded directly.")
+                }
+            }
+
+            val dataRequest = Request.Builder()
+                .url(
+                    baseUrl.newBuilder()
+                        .addQueryParameter("content", "1")
+                        .addQueryParameter("format", "base64")
+                        .build()
+                )
+                .get()
+                .header("Accept", "application/json")
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .build()
+            httpClient.newCall(dataRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw ColabBridgeException("Could not download file (HTTP ${response.code}).", response.code)
+                }
+                val payloadBytes = response.body?.byteStream()?.use {
+                    it.readBounded(MAX_TV_DOWNLOAD_JSON_BYTES)
+                } ?: ByteArray(0)
+                val payload = JSONObject(String(payloadBytes, Charsets.UTF_8))
+                val bytes = when (payload.optString("format", "text")) {
+                    "base64" -> Base64.decode(payload.optString("content", ""), Base64.DEFAULT)
+                    "json" -> {
+                        val content = payload.opt("content")
+                        val jsonContent = when (content) {
+                            is JSONObject -> content.toString(2)
+                            is JSONArray -> content.toString(2)
+                            else -> content?.toString().orEmpty()
+                        }
+                        jsonContent.toByteArray(Charsets.UTF_8)
+                    }
+                    else -> payload.optString("content", "").toByteArray(Charsets.UTF_8)
+                }
+                if (bytes.size > MAX_TV_DOWNLOAD_BYTES) {
+                    throw ColabBridgeException("Files larger than 20 MB cannot be downloaded directly.")
+                }
+                NativeTvDownloadedFile(fileName, guessMimeType(fileName), bytes)
+            }
+        }
+
+    private fun java.io.InputStream.readBounded(maxBytes: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = read(buffer, 0, minOf(buffer.size, maxBytes + 1 - total))
+            if (count < 0) break
+            total += count
+            if (total > maxBytes) throw ColabBridgeException("Downloaded file exceeds the 20 MB limit.")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private fun guessMimeType(fileName: String): String =
+        when (fileName.substringAfterLast('.', "").lowercase(Locale.US)) {
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "json", "ipynb" -> "application/json; charset=utf-8"
+            "csv" -> "text/csv; charset=utf-8"
+            "txt", "log", "md", "py" -> "text/plain; charset=utf-8"
+            "html", "htm" -> "text/html; charset=utf-8"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            else -> "application/octet-stream"
+        }
+
     private suspend fun uploadBytesToColab(session: RuntimeSessionRecord, bytes: ByteArray, remotePath: String) =
         withContext(Dispatchers.IO) {
             val cleanRemote = remotePath.trim('/')
@@ -1592,7 +1781,7 @@ class ColabNativeBridge private constructor(context: Context) {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw ColabBridgeException("Yükleme hatası HTTP ${resp.code}", resp.code)
+                    throw ColabBridgeException("Upload error HTTP ${resp.code}", resp.code)
                 }
             }
         }
@@ -1609,12 +1798,12 @@ class ColabNativeBridge private constructor(context: Context) {
             ?: return@withContext NativeTvDriveStatus(
                 state = "err",
                 path = "/content/drive/MyDrive",
-                note = "Google Drive kapsamı veya refresh token eksik; hesabı yeniden bağlayın."
+                note = "Google Drive scope or refresh token is missing; reconnect your account."
             )
 
         onLog?.invoke(
-            if (rcloneCfg.fullDriveScope) "rclone yapılandırması yükleniyor (tam MyDrive erişimi)..."
-            else "rclone yapılandırması yükleniyor (drive.file erişimi)..."
+            if (rcloneCfg.fullDriveScope) "Loading rclone configuration (full MyDrive access)..."
+            else "Loading rclone configuration (drive.file access)..."
         )
         uploadBytesToColab(session, rcloneCfg.confText.toByteArray(Charsets.UTF_8), "content/.easycolab_rclone.conf")
 
@@ -1706,23 +1895,23 @@ class ColabNativeBridge private constructor(context: Context) {
         val ok = lines.any { it == "DRIVE_MOUNT_OK" }
         if (ok) {
             val note = if (rcloneCfg.fullDriveScope) {
-                "Gerçek MyDrive kökü tam yetkiyle bağlandı."
+                "The real MyDrive root is mounted with full access."
             } else {
-                "Kök bağlandı (drive.file); tüm Drive için özel OAuth JSON yükleyin."
+                "Root mounted with drive.file; upload custom OAuth JSON for full Drive access."
             }
-            onLog?.invoke("Google Drive bağlandı: /content/drive/MyDrive")
+            onLog?.invoke("Google Drive mounted: /content/drive/MyDrive")
             NativeTvDriveStatus("on", "/content/drive/MyDrive", note, rcloneCfg.fullDriveScope)
         } else {
             val errLine = lines.firstOrNull { it.startsWith("DRIVE_MOUNT_ERR:") }?.removePrefix("DRIVE_MOUNT_ERR:")
                 ?: lines.firstOrNull { it.startsWith("ERR:") }?.removePrefix("ERR:")
-                ?: "Drive bağlanamadı."
-            onLog?.invoke("Drive bağlama hatası: $errLine")
+                ?: "Could not mount Drive."
+            onLog?.invoke("Drive mounting error: $errLine")
             NativeTvDriveStatus("err", "/content/drive/MyDrive", errLine, rcloneCfg.fullDriveScope)
         }
     }
 
     suspend fun uploadLocalFileToColab(localFile: File, remotePath: String) = withContext(Dispatchers.IO) {
-        val session = loadSessionRecord() ?: throw ColabBridgeException("Aktif Colab oturumu bulunamadı.")
+        val session = loadSessionRecord() ?: throw ColabBridgeException("No active Colab runtime found.")
         val cleanRemote = remotePath.trim('/')
         val filename = cleanRemote.substringAfterLast('/')
         val url = buildColabContentsUrl(session, cleanRemote)
@@ -1748,7 +1937,7 @@ class ColabNativeBridge private constructor(context: Context) {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw ColabBridgeException("Dosya yükleme hatası (HTTP ${resp.code})", resp.code)
+                    throw ColabBridgeException("File upload error (HTTP ${resp.code})", resp.code)
                 }
             }
         }
@@ -1794,7 +1983,7 @@ class ColabNativeBridge private constructor(context: Context) {
                 uploadLocalFileToColab(localFile, "content/drive/MyDrive/$safeFileName")
                 drivePath = "/content/drive/MyDrive/$safeFileName"
             } catch (e: Exception) {
-                driveErr = e.message ?: "Drive kopyalama hatası"
+                driveErr = e.message ?: "Drive copy error"
             }
         }
         NativeTvUploadResult("/$workspaceRel", drivePath, driveErr)

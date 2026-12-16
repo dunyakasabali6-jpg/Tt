@@ -13,6 +13,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,13 +26,26 @@ class EasyColabTvService : Service() {
 
     companion object {
         const val ACTION_START = "com.easycolab.tv.action.START"
+        const val ACTION_RESTART_PORT = "com.easycolab.tv.action.RESTART_PORT"
         const val ACTION_STOP = "com.easycolab.tv.action.STOP"
         private const val CHANNEL_ID = "easycolab_tv_service"
         private const val NOTIFICATION_ID = 4108
 
-        fun start(context: Context, port: Int = 8080) {
+        fun start(context: Context, port: Int = -1) {
             val intent = Intent(context, EasyColabTvService::class.java).apply {
                 action = ACTION_START
+                if (port in 1024..65535) putExtra("port", port)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun restartWithPort(context: Context, port: Int) {
+            val intent = Intent(context, EasyColabTvService::class.java).apply {
+                action = ACTION_RESTART_PORT
                 putExtra("port", port)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -66,8 +80,10 @@ class EasyColabTvService : Service() {
             return START_NOT_STICKY
         }
 
-        val port = intent?.getIntExtra("port", 8080) ?: 8080
-        val initialNotif = buildNotification(TvPanelUiState(serverRunning = true), port)
+        val requestedPort = intent?.getIntExtra("port", -1) ?: -1
+        val displayPort = requestedPort.takeIf { it in 1024..65535 }
+            ?: TvPanelPortConfig.loadPreferredPort(applicationContext)
+        val initialNotif = buildNotification(TvPanelUiState(serverRunning = true), displayPort)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, initialNotif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -77,8 +93,22 @@ class EasyColabTvService : Service() {
         acquireLocks()
 
         serviceScope.launch {
-            runCatching { TvPanelServerHost.ensureStarted(applicationContext, port) }
-            observeStateForNotification(port)
+            val started = runCatching {
+                TvPanelServerHost.ensureStarted(
+                    applicationContext,
+                    requestedPort,
+                    forceRebind = intent?.action == ACTION_RESTART_PORT
+                )
+            }
+            if (started.isFailure) {
+                Log.e("EasyColabTvService", "Could not start the local panel server.", started.exceptionOrNull())
+                stopServiceAndServer()
+                return@launch
+            }
+            val actualPort = started.getOrDefault(TvPanelServerHost.activePort)
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, buildNotification(TvPanelServerHost.uiState().value, actualPort))
+            observeStateForNotification()
         }
 
         return START_STICKY
@@ -94,7 +124,7 @@ class EasyColabTvService : Service() {
 
     override fun onDestroy() {
         observerJob?.cancel()
-        TvPanelServerHost.stop()
+        TvPanelServerHost.stop(applicationContext)
         releaseLocks()
         serviceScope.cancel()
         super.onDestroy()
@@ -141,19 +171,19 @@ class EasyColabTvService : Service() {
         }
     }
 
-    private fun observeStateForNotification(port: Int) {
+    private fun observeStateForNotification() {
         observerJob?.cancel()
         observerJob = serviceScope.launch {
             TvPanelServerHost.uiState().collectLatest { st ->
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(NOTIFICATION_ID, buildNotification(st, port))
+                nm.notify(NOTIFICATION_ID, buildNotification(st, TvPanelServerHost.activePort))
             }
         }
     }
 
     private fun stopServiceAndServer() {
         observerJob?.cancel()
-        TvPanelServerHost.stop()
+        TvPanelServerHost.stop(applicationContext)
         releaseLocks()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -162,9 +192,9 @@ class EasyColabTvService : Service() {
     private fun buildNotification(st: TvPanelUiState, port: Int): Notification {
         val url = TvNetworkUtils.primaryPanelUrl(port)
         val statusText = when {
-            st.waking -> "Colab örneği uyandırılıyor…"
-            st.connected -> "Bağlı: ${st.gpu.ifEmpty { "Colab" }} · $url"
-            else -> "Panel açık: $url"
+            st.waking -> "Starting Colab runtime…"
+            st.connected -> "Connected: ${st.gpu.ifEmpty { "Colab" }} · $url"
+            else -> "Panel available: $url"
         }
 
         val openIntent = Intent(this, MainActivity::class.java).apply {
@@ -210,7 +240,7 @@ class EasyColabTvService : Service() {
             "EasyColab TV Sunucu",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Yerel LAN panel sunucusunu arka planda açık tutar."
+            description = "Keeps the local LAN panel server running in the background."
             setShowBadge(false)
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

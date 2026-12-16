@@ -4,21 +4,31 @@ import android.content.Context
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.net.URLEncoder
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class LocalPanelServer(
     private val context: Context,
-    port: Int = 8080,
+    port: Int = TvPanelPortConfig.DEFAULT_PORT,
     private val bridge: PanelBridge? = null
 ) : NanoHTTPD(port) {
+
+    data class DownloadedFile(
+        val name: String,
+        val mimeType: String,
+        val bytes: ByteArray
+    )
 
     interface PanelBridge {
         fun getStatusJson(): JSONObject
         fun getLogsJson(since: Int): JSONObject
         fun getEventsJson(since: Int): JSONObject
+        fun listFilesJson(path: String): JSONObject
+        fun downloadFile(path: String): DownloadedFile
         fun execCell(cellId: Int, code: String): JSONObject
         fun interruptKernel(): JSONObject
         fun restartKernel(): JSONObject
@@ -82,6 +92,33 @@ class LocalPanelServer(
                     val since = params["since"]?.firstOrNull()?.toIntOrNull() ?: 0
                     jsonOk(bridge?.getEventsJson(since) ?: JSONObject().put("next", since).put("events", JSONArray()))
                 }
+                method == Method.GET && uri == "/api/files" -> {
+                    val path = params["path"]?.firstOrNull() ?: "content"
+                    requireBridge { it.listFilesJson(path) }
+                }
+                method == Method.GET && uri == "/api/files/download" -> {
+                    val path = params["path"]?.firstOrNull() ?: ""
+                    val b = bridge ?: return newFixedLengthResponse(
+                        Response.Status.SERVICE_UNAVAILABLE,
+                        "text/plain; charset=utf-8",
+                        "PanelBridge henuz baglanmadi."
+                    )
+                    val downloaded = b.downloadFile(path)
+                    val safeName = downloaded.name
+                        .replace(Regex("[\\r\\n\"\\\\]"), "_")
+                        .ifBlank { "file.bin" }
+                    val asciiName = safeName.replace(Regex("[^\\x20-\\x7E]"), "_")
+                    val utf8Name = URLEncoder.encode(safeName, "UTF-8").replace("+", "%20")
+                    newFixedLengthResponse(
+                        Response.Status.OK,
+                        downloaded.mimeType,
+                        ByteArrayInputStream(downloaded.bytes),
+                        downloaded.bytes.size.toLong()
+                    ).apply {
+                        addHeader("Content-Disposition", "attachment; filename=\"$asciiName\"; filename*=UTF-8''$utf8Name")
+                        addHeader("Cache-Control", "no-store")
+                    }
+                }
                 method == Method.POST && uri == "/api/exec" -> {
                     val body = readJsonBody(session)
                     requireBridge { it.execCell(body.optInt("cell", 0), body.optString("code", "")) }
@@ -100,7 +137,7 @@ class LocalPanelServer(
                 }
                 method == Method.POST && uri == "/api/upload" -> {
                     val reqId = params["req"]?.firstOrNull() ?: "manual"
-                    val name = params["name"]?.firstOrNull() ?: "dosya.bin"
+                    val name = params["name"]?.firstOrNull() ?: "file.bin"
                     val len = session.headers["content-length"]?.toLongOrNull() ?: -1L
                     requireBridge { it.uploadFile(reqId, name, session.inputStream, len) }
                 }
@@ -139,7 +176,7 @@ class LocalPanelServer(
                         newFixedLengthResponse(
                             Response.Status.BAD_REQUEST,
                             "text/plain; charset=utf-8",
-                            "OAuth hatasi: ${err ?: "yetkilendirme kodu bulunamadi"}"
+                            "OAuth error: ${err ?: "authorization code not found"}"
                         )
                     } else {
                         bridge?.submitOAuthCode(code)
@@ -155,9 +192,9 @@ class LocalPanelServer(
         } catch (e: IllegalStateException) {
             newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain; charset=utf-8", e.message ?: "Islem yapilamadi.")
         } catch (e: ColabBridgeException) {
-            newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain; charset=utf-8", e.message ?: "Colab hatasi.")
+            newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain; charset=utf-8", e.message ?: "Colab error.")
         } catch (e: Exception) {
-            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain; charset=utf-8", e.message ?: "Sunucu hatasi.")
+            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain; charset=utf-8", e.message ?: "Server error.")
         }
     }
 
@@ -192,7 +229,7 @@ class LocalPanelServer(
         put("waking", false)
         put("gpu", "")
         put("model", "")
-        put("msg", "Panel sunucusu hazir.")
+        put("msg", "Panel server ready.")
         put("vram", JSONObject().put("used", 0).put("total", 0))
         put("ram", JSONObject().put("used", 0).put("total", 0))
         put("disk", JSONObject().put("used", 0).put("total", 0))
@@ -200,6 +237,8 @@ class LocalPanelServer(
         put("idle", 0)
         put("vms", 0)
         put("serverUrl", "")
+        put("customOAuth", false)
+        put("fullDriveScope", false)
         put("drive", JSONObject().put("state", "off").put("path", "/content/drive/MyDrive").put("note", ""))
     }
 }

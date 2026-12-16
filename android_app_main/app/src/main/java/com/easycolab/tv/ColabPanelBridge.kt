@@ -110,7 +110,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         val gpuType: String = "",
         val gpuDisplay: String = "",
         val model: String = "",
-        val msg: String = "Google hesabınızı bağlayın veya T4 / CPU seçip uyandırın.",
+        val msg: String = "Sign in with Google or select T4 / CPU to start.",
         val vramUsed: Double = 0.0,
         val vramTotal: Double = 0.0,
         val ramUsed: Double = 0.0,
@@ -123,7 +123,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         val vms: Int = 0,
         val driveState: String = "off",
         val drivePath: String = "/content/drive/MyDrive",
-        val driveNote: String = "Uyanınca otomatik bağlanır."
+        val driveNote: String = "Mounted automatically after startup."
     )
 
     private data class QueuedCell(val cellId: Int, val code: String)
@@ -261,6 +261,8 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
             put("idle", idleRemaining)
             put("vms", cur.vms)
             put("serverUrl", "")
+            put("customOAuth", nativeBridge.hasCustomOAuthConfig())
+            put("fullDriveScope", nativeBridge.hasFullDriveScope())
             put("drive", JSONObject().put("state", cur.driveState).put("path", cur.drivePath).put("note", cur.driveNote))
         }
     }
@@ -275,25 +277,67 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         return JSONObject().put("next", next).put("events", JSONArray(events))
     }
 
+    override fun listFilesJson(path: String): JSONObject {
+        val cur = snapshot()
+        if (!cur.connected || cur.waking) {
+            return JSONObject()
+                .put("connected", false)
+                .put("path", path.trim('/').ifEmpty { "content" })
+                .put("files", JSONArray())
+        }
+        val (resolvedPath, entries) = runBlocking {
+            withTimeout(20_000L) { nativeBridge.listTvWorkspaceFiles(path) }
+        }
+        val files = JSONArray()
+        for (entry in entries) {
+            files.put(
+                JSONObject()
+                    .put("name", entry.name)
+                    .put("path", entry.path)
+                    .put("type", entry.type)
+                    .put("size", entry.size)
+                    .put("lastModified", entry.lastModified)
+            )
+        }
+        return JSONObject()
+            .put("connected", true)
+            .put("path", resolvedPath)
+            .put("files", files)
+    }
+
+    override fun downloadFile(path: String): LocalPanelServer.DownloadedFile {
+        val cur = snapshot()
+        check(cur.connected && !cur.waking) { "Start Colab from the Overview tab first." }
+        val file = runBlocking {
+            withTimeout(60_000L) { nativeBridge.downloadTvWorkspaceFile(path) }
+        }
+        touchActivity()
+        return LocalPanelServer.DownloadedFile(file.name, file.mimeType, file.bytes)
+    }
+
+    fun appendSystemLog(line: String) {
+        if (line.isNotBlank()) logQueue.append(line)
+    }
+
     override fun startOAuth(hostHeader: String?): JSONObject = runBlocking {
         val session = withTimeout(15_000L) { nativeBridge.generateAuthSession(hostHeader = hostHeader) }
-        logQueue.append("Google OAuth giriş bağlantısı oluşturuldu.")
+        logQueue.append("Google OAuth sign-in link created.")
         JSONObject().put("authUrl", session.authUrl)
     }
 
     override fun submitOAuthCode(code: String): JSONObject {
         val trimmed = code.trim()
-        require(trimmed.isNotEmpty()) { "Yetkilendirme kodu boş olamaz." }
+        require(trimmed.isNotEmpty()) { "Authorization code cannot be empty." }
         val auth = runBlocking { withTimeout(25_000L) { nativeBridge.exchangeAuthCode(trimmed) } }
         if (!auth.loggedIn) {
-            val err = auth.error ?: "Google yetkilendirme kodu doğrulanamadı."
-            logQueue.append("OAuth hatası: $err")
+            val err = auth.error ?: "Google authorization code could not be verified."
+            logQueue.append("OAuth error: $err")
             throw IllegalStateException(err)
         }
         updateState {
             it.copy(loggedIn = true, email = auth.email, vms = auth.activeAssignments, msg = buildReadyMsg(auth.email, auth.error))
         }
-        logQueue.append(if (auth.email.isNotEmpty()) "Google hesabı bağlandı: ${auth.email}" else "Google hesabı bağlandı.")
+        logQueue.append(if (auth.email.isNotEmpty()) "Google account connected: ${auth.email}" else "Google account connected.")
         scope.launch { runCatching { syncFromColab(logChanges = true) } }
         return JSONObject().put("ok", 1).put("email", auth.email)
     }
@@ -310,12 +354,12 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                     connected = false,
                     vms = 0,
                     driveState = "off",
-                    driveNote = "Yeni OAuth istemcisi için Google hesabınızı yeniden bağlayın.",
-                    msg = "Google hesabını yeniden bağlayın."
+                    driveNote = "Reconnect your Google account for the new OAuth client.",
+                    msg = "Reconnect your Google account."
                 )
             }
         }
-        logQueue.append(if (enabled) "Özel OAuth JSON kaydedildi." else "Varsayılan OAuth istemcisine dönüldü.")
+        logQueue.append(if (enabled) "Custom OAuth JSON saved." else "Reset to the default OAuth client.")
         return JSONObject().put("ok", 1).put("customOAuth", enabled).put("reloginRequired", reloginRequired)
     }
 
@@ -323,13 +367,13 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         val targetGpu = if (gpu.equals("CPU", ignoreCase = true)) "CPU" else "T4"
         synchronized(wakeLock) {
             val cur = snapshot()
-            check(cur.loggedIn) { "Önce Google hesabınızı bağlayın." }
-            check(!cur.waking) { "Çalışma ortamı zaten hazırlanıyor." }
-            check(!cur.connected) { "Zaten aktif bir Colab örneği bağlı." }
-            updateState { it.copy(waking = true, gpuType = targetGpu, msg = "$targetGpu örneği hazırlanıyor…") }
+            check(cur.loggedIn) { "Sign in with Google first." }
+            check(!cur.waking) { "The runtime is already starting." }
+            check(!cur.connected) { "An active Colab runtime is already connected." }
+            updateState { it.copy(waking = true, gpuType = targetGpu, msg = "$targetGpu runtime is starting…") }
         }
 
-        logQueue.append("Colab hesabında $targetGpu örneği uyandırılıyor…")
+        logQueue.append("Colab account: $targetGpu runtime is starting…")
         wakeJob = scope.launch {
             try {
                 val info = nativeBridge.wakeJupyterRuntime(targetGpu) { line -> logQueue.append(line) }
@@ -349,18 +393,18 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                         lastActivityMs = now,
                         vms = maxOf(1, it.vms),
                         driveState = "wait",
-                        driveNote = "Google Drive bağlanıyor…",
-                        msg = "Çalışma zamanı hazır ($gpuLabel)"
+                        driveNote = "Connecting Google Drive…",
+                        msg = "Runtime ready ($gpuLabel)"
                     )
                 }
-                logQueue.append("Sunucu ve Python 3 çekirdeği hazır ($gpuLabel · ${info.endpoint}).")
+                logQueue.append("Server and Python 3 kernel ready ($gpuLabel · ${info.endpoint}).")
                 launchDriveMount(forceRemount = false)
             } catch (e: CancellationException) {
-                updateState { it.copy(waking = false, msg = buildReadyMsg(it.email, "Uyandırma iptal edildi.")) }
+                updateState { it.copy(waking = false, msg = buildReadyMsg(it.email, "Startup canceled.")) }
                 throw e
             } catch (e: Exception) {
-                val errMsg = e.message ?: "Uyandırma başarısız oldu."
-                logQueue.append("Uyandırma hatası: $errMsg")
+                val errMsg = e.message ?: "Startup failed."
+                logQueue.append("Startup error: $errMsg")
                 updateState { it.copy(waking = false, connected = false, msg = errMsg) }
                 runCatching { syncFromColab(logChanges = false) }
             }
@@ -373,9 +417,9 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         wakeJob = null
         driveMountJob?.cancel()
         driveMountJob = null
-        cancelPendingExecutions("Colab bağlantısı kesildi.")
+        cancelPendingExecutions("Colab disconnected.")
         pendingUploads.clear()
-        logQueue.append("Aktif Colab örnekleri serbest bırakılıyor…")
+        logQueue.append("Releasing active Colab runtimes…")
         val stopped = runBlocking {
             withTimeout(25_000L) { nativeBridge.unassignTvRuntimes { line -> logQueue.append(line) } }
         }
@@ -396,17 +440,17 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                 lastActivityMs = 0L,
                 vms = 0,
                 driveState = "off",
-                driveNote = "Uyanınca otomatik bağlanır.",
+                driveNote = "Mounted automatically after startup.",
                 msg = buildReadyMsg(it.email)
             )
         }
-        logQueue.append("Tüm örnekler serbest bırakıldı ($stopped adet).")
+        logQueue.append("All runtimes released ($stopped).")
         return JSONObject().put("ok", 1).put("stopped", stopped)
     }
 
     override fun mountDrive(): JSONObject {
         val cur = snapshot()
-        check(cur.connected && !cur.waking) { "Önce Durum sekmesinden Colab'ı uyandırın." }
+        check(cur.connected && !cur.waking) { "Start Colab from the Overview tab first." }
         launchDriveMount(forceRemount = true)
         touchActivity()
         return JSONObject().put("ok", 1)
@@ -414,7 +458,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
 
     override fun execCell(cellId: Int, code: String): JSONObject {
         val cur = snapshot()
-        check(cur.connected && !cur.waking) { "Önce Durum sekmesinden Colab'ı uyandırın." }
+        check(cur.connected && !cur.waking) { "Start Colab from the Overview tab first." }
         synchronized(execLock) {
             pendingQueue.addLast(QueuedCell(cellId, code))
             if (execRunnerJob?.isActive != true) {
@@ -434,7 +478,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         }
         for (q in dropped) eventQueue.append(JSONObject().put("t", "done").put("cell", q.cellId).put("ok", false))
         runBlocking { withTimeout(15_000L) { nativeBridge.interruptTvKernel() } }
-        logQueue.append("Çekirdeğe durdurma (interrupt) sinyali gönderildi.")
+        logQueue.append("Interrupt signal sent to the kernel.")
         touchActivity()
         return JSONObject().put("ok", 1)
     }
@@ -442,21 +486,21 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
     override fun restartKernel(): JSONObject {
         val cur = snapshot()
         check(cur.connected) { "Aktif Colab oturumu yok." }
-        cancelPendingExecutions("Çekirdek yeniden başlatıldı.")
+        cancelPendingExecutions("Kernel restarted.")
         pendingUploads.clear()
         runBlocking { withTimeout(45_000L) { nativeBridge.restartTvKernel() } }
         synchronized(execLock) { execCounter = 0 }
-        logQueue.append("Python 3 çekirdeği yeniden başlatıldı.")
+        logQueue.append("Python 3 kernel restarted.")
         touchActivity()
         return JSONObject().put("ok", 1)
     }
 
     override fun sendInput(id: String, value: String): JSONObject {
         val reqId = id.trim()
-        require(reqId.isNotEmpty()) { "Yanıt kimliği boş olamaz." }
+        require(reqId.isNotEmpty()) { "Response ID cannot be empty." }
         val sent = nativeBridge.sendStdinReply(reqId, value)
         eventQueue.append(JSONObject().put("t", "needdone").put("id", reqId))
-        check(sent) { "Yanıt bekleyen aktif hücre isteği bulunamadı." }
+        check(sent) { "No active cell is waiting for input." }
         touchActivity()
         return JSONObject().put("ok", 1)
     }
@@ -471,7 +515,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         try {
             copyExactBytes(bodyStream, contentLength, tmpFile)
             val cur = snapshot()
-            check(cur.connected && !cur.waking) { "Önce Durum sekmesinden Colab'ı uyandırın." }
+            check(cur.connected && !cur.waking) { "Start Colab from the Overview tab first." }
 
             val safeName = sanitizeFileName(fileName)
             val copyDrive = (cur.driveState == "on")
@@ -483,9 +527,9 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                     synchronized(list) { list.add(result.workspacePath) }
                 }
             }
-            logQueue.append("Dosya yüklendi: ${result.workspacePath}")
-            if (result.drivePath != null) logQueue.append("Drive kopyası yazıldı: ${result.drivePath}")
-            else if (result.driveError != null) logQueue.append("Drive kopyası atlandı: ${result.driveError}")
+            logQueue.append("File uploaded: ${result.workspacePath}")
+            if (result.drivePath != null) logQueue.append("Drive copy written: ${result.drivePath}")
+            else if (result.driveError != null) logQueue.append("Drive copy skipped: ${result.driveError}")
             touchActivity()
             return JSONObject().put("ok", 1).put("path", result.workspacePath).put("drivePath", result.drivePath ?: "")
         } finally {
@@ -502,14 +546,14 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         val payload = JSONObject().put("cancel", cancel).put("files", JSONArray(uploadedList)).toString()
         val sent = nativeBridge.sendStdinReply(reqId, payload)
         eventQueue.append(JSONObject().put("t", "needdone").put("id", reqId))
-        if (!cancel) check(sent) { "Dosya bekleyen aktif hücre isteği bulunamadı." }
+        if (!cancel) check(sent) { "No active cell is waiting for files." }
         touchActivity()
         return JSONObject().put("ok", 1)
     }
 
     private fun launchDriveMount(forceRemount: Boolean) {
         driveMountJob?.cancel()
-        updateState { it.copy(driveState = "wait", driveNote = "Google Drive (/content/drive/MyDrive) bağlanıyor…") }
+        updateState { it.copy(driveState = "wait", driveNote = "Connecting Google Drive (/content/drive/MyDrive)…") }
         driveMountJob = scope.launch {
             try {
                 val busyWithCell = synchronized(execLock) { activeCellId != null || execRunnerJob?.isActive == true }
@@ -520,8 +564,8 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val err = e.message ?: "Drive bağlama hatası"
-                logQueue.append("Drive hatası: $err")
+                val err = e.message ?: "Drive mounting error"
+                logQueue.append("Drive error: $err")
                 updateState { it.copy(driveState = "err", driveNote = err) }
             }
         }
@@ -567,12 +611,14 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                             val meta = runCatching { JSONObject(ev.prompt.removePrefix("__EASYCOLAB_UPLOAD__:")) }.getOrNull() ?: JSONObject()
                             eventQueue.append(
                                 JSONObject().put("t", "need").put("id", ev.requestId).put("cell", cellId).put("kind", "upload")
-                                    .put("prompt", meta.optString("prompt", "Bir veya daha fazla dosya seçin"))
+                                    .put("prompt", meta.optString("prompt", "Select one or more files"))
                                     .put("multiple", meta.optBoolean("multiple", true))
                             )
                         } else {
                             eventQueue.append(
-                                JSONObject().put("t", "need").put("id", ev.requestId).put("cell", cellId).put("kind", "input").put("prompt", ev.prompt)
+                                JSONObject().put("t", "need").put("id", ev.requestId).put("cell", cellId).put("kind", "input")
+                                    .put("prompt", ev.prompt)
+                                    .put("password", ev.password)
                             )
                         }
                     }
@@ -595,13 +641,13 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
         } catch (e: CancellationException) {
             if (!doneEmitted) {
                 doneEmitted = true
-                eventQueue.append(JSONObject().put("t", "error").put("cell", cellId).put("ename", "KeyboardInterrupt").put("evalue", "İşlem durduruldu").put("tb", JSONArray(listOf("İşlem durduruldu"))))
+                eventQueue.append(JSONObject().put("t", "error").put("cell", cellId).put("ename", "KeyboardInterrupt").put("evalue", "Operation stopped").put("tb", JSONArray(listOf("Operation stopped"))))
                 eventQueue.append(JSONObject().put("t", "done").put("cell", cellId).put("ok", false))
             }
         } catch (e: Exception) {
             if (!doneEmitted) {
                 doneEmitted = true
-                val msg = e.message ?: "Hücre çalıştırma hatası"
+                val msg = e.message ?: "Cell execution error"
                 eventQueue.append(JSONObject().put("t", "error").put("cell", cellId).put("ename", "RuntimeError").put("evalue", msg).put("tb", JSONArray(listOf(msg))))
                 eventQueue.append(JSONObject().put("t", "done").put("cell", cellId).put("ok", false))
             }
@@ -639,7 +685,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                 it.copy(
                     loggedIn = false, email = "", connected = false, gpuType = "", gpuDisplay = "", model = "",
                     vms = 0, vramUsed = 0.0, vramTotal = 0.0, connectedAtMs = 0L, lastActivityMs = 0L,
-                    msg = "Google hesabını bağlayın."
+                    msg = "Sign in with Google."
                 )
             }
             return
@@ -660,10 +706,10 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                     connectedAtMs = if (it.connected && it.connectedAtMs > 0L) it.connectedAtMs else now,
                     lastActivityMs = if (it.connected && it.lastActivityMs > 0L) it.lastActivityMs else now,
                     vms = maxOf(1, snap.activeAssignments),
-                    msg = "Çalışma zamanı hazır ($gpuLabel)"
+                    msg = "Runtime ready ($gpuLabel)"
                 )
             }
-            if (logChanges && !prev.connected) logQueue.append("Aktif Colab oturumu algılandı ($gpuLabel · ${rt.endpoint}).")
+            if (logChanges && !prev.connected) logQueue.append("Active Colab runtime detected ($gpuLabel · ${rt.endpoint}).")
         } else {
             updateState {
                 it.copy(
@@ -673,7 +719,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
                     msg = buildReadyMsg(snap.email, snap.error)
                 )
             }
-            if (logChanges && prev.connected) logQueue.append("Colab oturumu kapandı.")
+            if (logChanges && prev.connected) logQueue.append("Colab runtime stopped.")
         }
     }
 
@@ -702,7 +748,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
     private fun sanitizeFileName(rawName: String): String {
         val base = rawName.substringAfterLast('/').substringAfterLast('\\').trim()
         val cleaned = base.replace(Regex("[\\u0000-\\u001F]"), "").replace("..", ".")
-        return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") "dosya.bin" else cleaned
+        return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") "file.bin" else cleaned
     }
 
     private fun touchActivity() {
@@ -710,7 +756,7 @@ class ColabPanelBridge(context: Context) : LocalPanelServer.PanelBridge {
     }
 
     private fun buildReadyMsg(email: String, note: String? = null): String {
-        val base = if (email.isNotEmpty()) "Hesap: $email · T4 veya CPU seçip uyandırın." else "Uyandırmak için T4 veya CPU seçin."
+        val base = if (email.isNotEmpty()) "Account: $email · Select T4 or CPU to start." else "Choose T4 or CPU to start."
         return if (!note.isNullOrBlank()) "$base ($note)" else base
     }
 

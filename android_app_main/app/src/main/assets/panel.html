@@ -2,14 +2,17 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>EasyColab TV paneli</title>
+<title>EasyColab · Phone Paneli</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c1220">
+<meta name="theme-color" content="#E7E8E2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#25242D" media="(prefers-color-scheme: dark)">
 <style>
-:root{--bg:#0c1220;--sf:#141c30;--sf2:#1c2744;--ln:#2a3760;--tx:#e8edf9;--mu:#8f9bb9;--sg:#6b9bff;--ok:#4fd6a0;--wn:#ffbd5c;--bd:#ff7a7a;color-scheme:dark}
+:root{--bg:#25242D;--sf:#302D39;--sf2:#3A3544;--ln:#51495A;--tx:#F1EAF0;--mu:#B7ADB9;--sg:#A9C2B9;--ok:#A9C5A3;--wn:#D1B67F;--bd:#D995A0;--clay:#D78A79;color-scheme:dark}
+@media(prefers-color-scheme:light){:root{--bg:#E7E8E2;--sf:#F1F0EA;--sf2:#E3E5DF;--ln:#CDD2CC;--tx:#34323A;--mu:#6C7270;--sg:#718E88;--ok:#567363;--wn:#9A7D46;--bd:#A45E68;--clay:#B96E64;color-scheme:light}}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--tx);font:450 15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;max-width:640px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom))}
+body{background:var(--bg);color:var(--tx);font:450 15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;max-width:900px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;touch-action:manipulation}
 header{display:flex;justify-content:space-between;align-items:center;padding:6px 0 14px}
 h1{font-size:18px;font-weight:650;letter-spacing:-.01em}
 h1 span{color:var(--mu);font-weight:450;margin-left:6px}
@@ -22,7 +25,7 @@ p{margin-bottom:12px}
 #pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mu)}
 #pill[data-s=on]::before{background:var(--ok);box-shadow:0 0 0 4px #4fd6a026}
 #pill[data-s=w]::before{background:var(--wn)}
-.card,.hero,.mini,.ask{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:16px;margin-bottom:12px}
+.card,.hero,.mini,.ask{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 8px 28px rgba(25,22,32,.07)}
 .hero{padding:20px 16px 16px}
 .gpu{font-size:26px;line-height:1.15;font-weight:680;letter-spacing:-.02em;margin-bottom:4px}
 .hero p{margin:0}
@@ -51,7 +54,7 @@ dd{font-size:18px;font-weight:650}
 .btns .btn{flex:1}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{min-width:56px;padding:10px 14px}
-input[type=text]{flex:1;min-width:0;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:11px 12px}
+input[type=text],input[type=password],textarea{flex:1;min-width:0;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:11px 12px}
 .lnk{display:inline-block;margin-top:14px;color:var(--sg);font-weight:600}
 .con{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:12px;height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#b9c6e6}
 .tb{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -72,125 +75,193 @@ input[type=text]{flex:1;min-width:0;font:inherit;color:var(--tx);background:var(
 #need{position:sticky;top:8px;z-index:5}
 .ask{border:1.5px solid var(--wn)}
 .ask p{margin:4px 0 0}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--sf);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;font:inherit;font-weight:600;color:var(--mu);background:none;border:0;padding:16px 0;cursor:pointer}
+nav{position:fixed;left:12px;right:12px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;background:color-mix(in srgb,var(--sf) 92%,transparent);backdrop-filter:blur(14px);border:1px solid var(--ln);border-radius:16px;padding:5px;z-index:25;box-shadow:0 12px 35px rgba(20,20,30,.18)}
+nav button{flex:1;font:inherit;font-weight:600;color:var(--mu);background:none;border:0;border-radius:11px;min-height:46px;padding:10px 4px;cursor:pointer}
 nav button[aria-selected=true]{color:var(--sg);box-shadow:inset 0 3px 0 var(--sg)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:608px;margin:0 auto;background:var(--sf2);border:1px solid var(--ln);border-radius:10px;padding:12px 14px;text-align:center;z-index:9}
 :focus-visible{outline:2px solid var(--sg);outline-offset:2px}
+header h1{font-size:20px}
+.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.toolbar .btn{min-height:42px;padding:8px 12px}
+.file-list{display:grid;gap:7px;margin-top:12px}
+.file-row,.queue-row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;min-height:48px;text-align:left;color:var(--tx);background:var(--sf2);border:1px solid var(--ln);border-radius:11px}
+.file-row{cursor:pointer}
+.file-row:hover{border-color:var(--sg)}
+.file-info{flex:1;min-width:0}
+.file-info b,.file-info small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-info small{color:var(--mu);font-size:12px}
+.file-empty{padding:18px;border:1px dashed var(--ln);border-radius:11px;color:var(--mu);text-align:center}
+.path{font:12px ui-monospace,monospace;color:var(--mu);padding:8px;background:var(--sf2);border-radius:8px;overflow-wrap:anywhere}
+#fileDrawer{position:fixed;z-index:31;inset:0 auto 0 0;width:min(380px,90vw);overflow:auto;padding:max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));background:var(--sf);border-right:1px solid var(--ln);box-shadow:0 20px 60px #0005}
+#drawerShade{position:fixed;inset:0;z-index:30;background:#0007}
+#toast{z-index:50}
+@media(min-width:700px){body{padding-left:28px;padding-right:28px}.hero-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}.g3{grid-template-columns:repeat(3,1fr)}.lower-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.files-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+@media(max-width:640px){.cell textarea,input[type=text],input[type=password],textarea{font-size:16px}.btn,.chip{min-height:44px}.cell textarea{min-height:92px}nav button{min-height:48px}}
 </style>
 </head>
 <body>
 <header>
-  <h1>EasyColab<span>TV paneli</span></h1>
-  <div id="pill" data-s="off">Bağlanıyor…</div>
+  <h1>EasyColab<span>Phone</span></h1>
+  <div id="pill" data-s="off">Connecting…</div>
 </header>
 
 <main>
 <div data-pane="durum">
   <section class="hero">
-    <p id="gpu" class="gpu">Colab sunucusu kapalı</p>
+    <p id="gpu" class="gpu">Colab server stopped</p>
     <p id="model" class="mu"></p>
     <div class="tank" id="tank"><i id="tf"></i></div>
-    <div class="row"><span id="vr" class="vr">0 / 0 GB</span><span class="mu">ekran kartı belleği</span></div>
+    <div class="row"><span id="vr" class="vr">0 / 0 GB</span><span class="mu">GPU memory</span></div>
   </section>
 
   <div class="g3">
-    <div class="mini"><span>Sistem belleği</span><b id="ram">–</b><div class="bar"><i id="ramb"></i></div></div>
+    <div class="mini"><span>System memory</span><b id="ram">–</b><div class="bar"><i id="ramb"></i></div></div>
     <div class="mini"><span>Disk</span><b id="dsk">–</b><div class="bar"><i id="dskb"></i></div></div>
-    <div class="mini"><span>Çalışma süresi</span><b id="up">–</b></div>
+    <div class="mini"><span>Uptime</span><b id="up">–</b></div>
   </div>
 
   <section class="card">
     <h2>Oturum</h2>
     <dl>
       <div><dt>Google Drive</dt><dd id="drv">–</dd></div>
-      <div><dt>Boşta kapanmaya</dt><dd id="idle">–</dd></div>
+      <div><dt>Idle shutdown</dt><dd id="idle">–</dd></div>
     </dl>
     <p class="mu" id="drvn" style="margin:12px 0 0;font-size:13px"></p>
-    <div class="btns"><button class="btn" id="dm" disabled>Drive’ı yeniden bağla</button></div>
+    <p class="mu" id="customOAuthState" style="margin:8px 0 0;font-size:13px"></p>
+    <div class="btns"><button class="btn" id="dm" disabled>Reconnect Drive</button></div>
+    <details style="margin-top:16px">
+      <summary>Custom Google OAuth JSON (full MyDrive access)</summary>
+      <p class="mu" style="margin-top:8px">Paste the OAuth Client JSON here.</p>
+      <textarea id="customOAuthInput" rows="5" placeholder='{"installed":{"client_id":"...","client_secret":"..."}}'></textarea>
+      <div class="btns"><button class="btn pri" id="saveCustomOAuth">Save JSON</button><button class="btn" id="clearCustomOAuth">Reset to default</button></div>
+    </details>
   </section>
 
   <section class="card" id="login" hidden>
-    <h2>Google hesabını bağlayın</h2>
-    <p class="mu">TV’de tarayıcı yoksa girişi telefonda yapın: bağlantıyı açın, izin verin, görünen kodu aşağı yapıştırın.</p>
-    <button class="btn" id="oa">Giriş bağlantısını aç</button>
-    <div class="btns"><input type="text" id="code" placeholder="Yetkilendirme kodu" autocomplete="off" autocapitalize="off"><button class="btn pri" id="cs" style="flex:0 0 auto">Kodu gönder</button></div>
+    <h2>Connect your Google account</h2>
+    <p class="mu">If the TV has no browser, sign in on your phone: open the link, approve access, and paste the code below.</p>
+    <button class="btn" id="oa">Open sign-in link</button>
+    <a id="oauthFallback" class="lnk" target="_blank" rel="noopener" hidden>Open Google sign-in</a>
+    <div class="btns"><input type="text" id="code" placeholder="Authorization code" autocomplete="off" autocapitalize="off"><button class="btn pri" id="cs" style="flex:0 0 auto">Submit code</button></div>
   </section>
 
   <section class="card">
-    <h2>Çalışma ortamı</h2>
+    <h2>Runtime</h2>
     <div class="chips" id="gpus"></div>
     <div class="btns">
-      <button class="btn pri" id="wake">Uyandır ve kur</button>
-      <button class="btn" id="off">Bağlantıyı kes</button>
+      <button class="btn pri" id="wake">Start and setup</button>
+      <button class="btn" id="off">Disconnect</button>
     </div>
-    <a id="srv" class="lnk" target="_blank" rel="noopener" hidden>Colab sunucusunu aç</a>
+    <a id="srv" class="lnk" target="_blank" rel="noopener" hidden>Open Colab server</a>
   </section>
 
-  <details class="card"><summary>Kurulum günlüğü</summary><pre class="con" id="con" aria-live="polite"></pre></details>
+  <details class="card"><summary>Setup log</summary><pre class="con" id="con" aria-live="polite"></pre></details>
 </div>
 
 <div data-pane="defter" hidden>
   <div id="need" hidden></div>
   <div class="tb">
-    <label class="btn" for="nb">Aç</label><input type="file" id="nb" accept=".ipynb,application/json" hidden>
-    <button class="btn" data-k="addc">+ Kod</button>
-    <button class="btn" data-k="addm">+ Metin</button>
-    <button class="btn pri" data-k="all">Tümünü çalıştır</button>
+    <button class="btn" id="openFiles">☷ Files</button>
+    <label class="btn" for="nb">Open</label><input type="file" id="nb" accept=".ipynb,application/json" hidden>
+    <button class="btn" data-k="addc">+ Code</button>
+    <button class="btn" data-k="addm">+ Text</button>
+    <button class="btn pri" data-k="all">Run all</button>
     <button class="btn" data-k="stop">Durdur</button>
-    <button class="btn" data-k="rs">Yeniden başlat</button>
-    <label class="btn" for="mf">Dosya yükle</label><input type="file" id="mf" multiple hidden>
-    <button class="btn" data-k="dl">İndir</button>
+    <button class="btn" data-k="rs">Restart</button>
+    <label class="btn" for="mf">Upload files</label><input type="file" id="mf" multiple hidden>
+    <button class="btn" data-k="dl">Download</button>
   </div>
   <p id="ks"></p>
   <div id="cells"></div>
 </div>
 
+<div data-pane="dosyalar" hidden>
+  <h2>File transfer</h2>
+  <p class="mu">Send files to Colab or download workspace files to your phone.</p>
+  <div class="files-grid">
+    <section class="card">
+      <h2>Upload from phone</h2>
+      <input type="file" id="sharePicker" multiple>
+      <div class="btns"><button class="btn pri" id="shareUpload">Upload selected files</button><span class="mu" id="shareProgress"></span></div>
+      <p class="mu" style="font-size:12px;margin:10px 0 0">Destination: /content/ · copied to MyDrive when Drive is mounted.</p>
+    </section>
+    <section class="card">
+      <h2>Colab workspace</h2>
+      <div class="tb">
+        <button class="btn" id="wsContent">/content</button>
+        <button class="btn" id="wsDrive" disabled>MyDrive</button>
+        <button class="btn" id="wsUp" disabled>↑ Parent folder</button>
+        <button class="btn" id="wsRefresh">↻ Yenile</button>
+      </div>
+      <div class="path" id="wsPath">/content</div>
+      <div class="file-list" id="wsFiles"><div class="file-empty">Files appear here after connecting to Colab.</div></div>
+    </section>
+  </div>
+</div>
+
 </main>
+
+<div id="drawerShade" hidden></div>
+<aside id="fileDrawer" class="card" hidden>
+  <div class="row"><h2>Colab files</h2><button class="btn" id="closeFiles" aria-label="Close">Close</button></div>
+  <div class="tb">
+    <button class="btn" id="drawerContent">/content</button>
+    <button class="btn" id="drawerDrive" disabled>MyDrive</button>
+    <button class="btn" id="drawerUp" disabled>↑ Parent</button>
+    <button class="btn" id="drawerRefresh">↻ Yenile</button>
+  </div>
+  <div class="path" id="drawerPath">/content</div>
+  <div class="file-list" id="drawerFiles"></div>
+</aside>
 
 <div id="toast" role="status" hidden></div>
 <nav>
-  <button data-t="durum" aria-selected="true">Durum</button>
-  <button data-t="defter" aria-selected="false">Defter</button>
+  <button data-t="durum" aria-selected="true">Overview</button>
+  <button data-t="defter" aria-selected="false">Noteebook</button>
+  <button data-t="dosyalar" aria-selected="false">Files</button>
 </nav>
 
 <script>
-/* Sunucu sözleşmesi (hepsi JSON döner):
-   GET  /api/status        {loggedIn,connected,waking,gpu,msg,vram,ram,disk,uptime,idle,vms,serverUrl,drive:{state:on|wait|off|err,path,note}}
+/* Server contract (all endpoints return JSON):
+   GET  /api/status        {loggedIn,connected,waking,gpu,msg,vram,ram,disk,uptime,idle,vms,serverUrl,customOAuth,fullDriveScope,drive:{state:on|wait|off|err,path,note}}
    GET  /api/logs?since=N  {next,lines[]}
    GET  /api/events?since=N {next,events[]}  olay: start|stream|result|display|error|done|need|needdone
+   GET  /api/files?path=content -> {connected,path,files:[{name,path,type,size,lastModified}]}
+   GET  /api/files/download?path=... -> file stream
    POST /api/exec {cell,code} · /api/interrupt · /api/restart · /api/drive/mount
-   POST /api/upload?req=ID&name=AD (gövde ham dosya) · /api/upload/done?req=ID[&cancel=1] · /api/input {id,value}
-   POST /api/wake {gpu} · /api/disconnect · /api/oauth/start · /api/oauth/code */
+   POST /api/upload?req=ID&name=AD (raw request body) · /api/upload/done?req=ID[&cancel=1] · /api/input {id,value}
+   POST /api/wake {gpu} · /api/disconnect · /api/oauth/start · /api/oauth/code · /api/oauth/custom {json} */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const DEMO=location.protocol==="file:"||/[?&]demo/.test(location.search);
 const GPUS=["T4","CPU"];
-let S={},since=0,evN=0,gpu="T4",armT=0,nid=1,stopAll=0;
+let S={},since=0,evN=0,gpu="T4",armT=0,nid=1,stopAll=0,currentWsPath="content",currentDrawerPath="content",wasConnected=false;
 const NB={name:"defter.ipynb",cells:[]},W={},needs={};
 
-/* Demo modu: dosya tarayıcıda doğrudan açılırsa sahte veriyle çalışır. */
-const M={loggedIn:true,connected:false,waking:false,gpu:"NVIDIA Tesla T4",model:"",msg:"Uyandırmak için T4 veya CPU seçin.",vram:{used:0,total:15},ram:{used:0,total:12.7},disk:{used:0,total:112},uptime:0,vms:0,idle:5400,serverUrl:"https://demo.trycloudflare.com",drive:{state:"off",path:"/content/drive/MyDrive",note:"Uyanınca otomatik bağlanır."},logs:[],ev:[],n:0,cur:0};
+/* Demo mode: fake data is used when the file is opened directly in a browser. */
+const M={loggedIn:true,connected:false,waking:false,gpu:"NVIDIA Tesla T4",model:"",msg:"Choose T4 or CPU to start.",vram:{used:0,total:15},ram:{used:0,total:12.7},disk:{used:0,total:112},uptime:0,vms:0,idle:5400,serverUrl:"",customOAuth:false,fullDriveScope:false,drive:{state:"off",path:"/content/drive/MyDrive",note:"Mounted automatically after startup."},logs:[],ev:[],n:0,cur:0,files:[{name:"sample_data",path:"content/sample_data",type:"directory",size:0},{name:"ornek.csv",path:"content/ornek.csv",type:"file",size:1840}]};
 const say=t=>M.logs.push(t);
 function mock(p,o){
   const b=o.body&&String(o.body),ev=e=>M.ev.push(e),later=(f,t=500)=>setTimeout(f,t),q=k=>decodeURIComponent((p.match(new RegExp("[?&]"+k+"=([^&]*)"))||[])[1]||"");
   if(p.startsWith("/api/logs")){const n=+p.split("=")[1]||0;return{next:M.logs.length,lines:M.logs.slice(n)}}
   if(p.startsWith("/api/events")){const n=+p.split("=")[1]||0;return{next:M.ev.length,events:M.ev.slice(n)}}
-  if(p==="/api/wake"){const j=JSON.parse(b||"{}");const isCpu=j.gpu==="CPU";M.waking=true;M.drive.state="wait";say("Colab hesabında "+(isCpu?"CPU":"T4")+" örneği aranıyor…");later(()=>{M.waking=false;M.connected=true;M.vms=1;M.gpu=isCpu?"CPU":"NVIDIA Tesla T4";M.vram=isCpu?{used:0,total:0}:{used:0,total:15};M.drive.state="on";say("Sunucu hazır, Drive bağlandı.")},2500);return{ok:1}}
-  if(p==="/api/disconnect"){M.connected=false;M.vms=0;M.vram.used=M.ram.used=M.disk.used=M.uptime=0;M.drive.state="off";say("Tüm örnekler serbest bırakıldı.");return{ok:1}}
+  if(p.startsWith("/api/files")){const path=q("path")||"content";return{connected:M.connected,path,files:M.connected&&path==="content"?M.files:[]}}
+  if(p==="/api/wake"){const j=JSON.parse(b||"{}");const isCpu=j.gpu==="CPU";M.waking=true;M.drive.state="wait";say("Colab account: "+(isCpu?"CPU":"T4")+" instance is being requested…");later(()=>{M.waking=false;M.connected=true;M.vms=1;M.gpu=isCpu?"CPU":"NVIDIA Tesla T4";M.vram=isCpu?{used:0,total:0}:{used:0,total:15};M.drive.state="on";say("Server ready, Drive mounted.")},2500);return{ok:1}}
+  if(p==="/api/disconnect"){M.connected=false;M.vms=0;M.vram.used=M.ram.used=M.disk.used=M.uptime=0;M.drive.state="off";say("All runtimes released.");return{ok:1}}
   if(p==="/api/drive/mount"){M.drive.state="on";return{ok:1}}
   if(p==="/api/exec"){const j=JSON.parse(b),c=j.cell,x=j.code;M.cur=c;ev({t:"start",cell:c,n:++M.n});
     later(()=>{
-      if(/files\.upload/.test(x))ev({t:"need",id:"u"+c,cell:c,kind:"upload",prompt:"Bir veya daha fazla dosya seçin",multiple:true});
-      else if(/input\(/.test(x))ev({t:"need",id:"i"+c,cell:c,kind:"input",prompt:"Adınız?"});
-      else if(/raise|hata/.test(x)){ev({t:"error",cell:c,ename:"ValueError",evalue:"demo hatası",tb:["Traceback (en son çağrı)","ValueError: demo hatası"]});ev({t:"done",cell:c,ok:false})}
-      else{ev({t:"stream",cell:c,name:"stdout",text:"Çalıştı\n"+x.slice(0,80)+"\n"});ev({t:"done",cell:c,ok:true})}});
+      if(/files\.upload/.test(x))ev({t:"need",id:"u"+c,cell:c,kind:"upload",prompt:"Select one or more files",multiple:true});
+      else if(/input\(/.test(x))ev({t:"need",id:"i"+c,cell:c,kind:"input",prompt:"Your name?"});
+      else if(/raise|hata/.test(x)){ev({t:"error",cell:c,ename:"ValueError",evalue:"demo error",tb:["Traceback (most recent call)","ValueError: demo error"]});ev({t:"done",cell:c,ok:false})}
+      else{ev({t:"stream",cell:c,name:"stdout",text:"Completed\n"+x.slice(0,80)+"\n"});ev({t:"done",cell:c,ok:true})}});
     return{ok:1}}
-  if(p==="/api/interrupt"||p==="/api/restart"){say("Çekirdek: "+p.slice(5));ev({t:"error",cell:M.cur,ename:"KeyboardInterrupt",evalue:"",tb:["KeyboardInterrupt"]});ev({t:"done",cell:M.cur,ok:false});return{ok:1}}
-  if(p.startsWith("/api/upload/done")){const id=q("req");ev({t:"needdone",id});if(id[0]==="u"){const c=+id.slice(1);if(q("cancel"))ev({t:"error",cell:c,ename:"Iptal",evalue:"dosya seçilmedi",tb:["Dosya seçilmedi"]});else ev({t:"stream",cell:c,name:"stdout",text:"Dosya alındı: /content/ornek.csv\n"});ev({t:"done",cell:c,ok:!q("cancel")})}return{ok:1}}
-  if(p.startsWith("/api/upload")){say("Yüklendi: "+q("name"));return{ok:1}}
-  if(p==="/api/input"){const j=JSON.parse(b);ev({t:"needdone",id:j.id});const c=+j.id.slice(1);ev({t:"stream",cell:c,name:"stdout",text:"Merhaba "+j.value+"\n"});ev({t:"done",cell:c,ok:true});return{ok:1}}
+  if(p==="/api/interrupt"||p==="/api/restart"){say("Kernel: "+p.slice(5));ev({t:"error",cell:M.cur,ename:"KeyboardInterrupt",evalue:"",tb:["KeyboardInterrupt"]});ev({t:"done",cell:M.cur,ok:false});return{ok:1}}
+  if(p.startsWith("/api/upload/done")){const id=q("req");ev({t:"needdone",id});if(id[0]==="u"){const c=+id.slice(1);if(q("cancel"))ev({t:"error",cell:c,ename:"Iptal",evalue:"no file selected",tb:["Choose fileilmedi"]});else ev({t:"stream",cell:c,name:"stdout",text:"File received: /content/ornek.csv\n"});ev({t:"done",cell:c,ok:!q("cancel")})}return{ok:1}}
+  if(p.startsWith("/api/upload")){const name=q("name")||"file.bin";say("Uploaded: "+name);if(!M.files.some(f=>f.name===name))M.files.push({name,path:"content/"+name,type:"file",size:1024});return{ok:1,path:"/content/"+name,drivePath:M.drive.state==="on"?"/content/drive/MyDrive/"+name:""}}
+  if(p==="/api/input"){const j=JSON.parse(b);ev({t:"needdone",id:j.id});const c=+j.id.slice(1);ev({t:"stream",cell:c,name:"stdout",text:"Hello "+j.value+"\n"});ev({t:"done",cell:c,ok:true});return{ok:1}}
   if(p==="/api/oauth/start")return{authUrl:"about:blank"};
   if(p==="/api/oauth/code"){M.loggedIn=true;return{ok:1}}
+  if(p==="/api/oauth/custom"){M.customOAuth=!!JSON.parse(b||"{}").json;M.fullDriveScope=M.customOAuth;return{ok:1,customOAuth:M.customOAuth,reloginRequired:false}}
   if(M.connected){const j=(x,a)=>Math.max(0,Math.min(a,x+(Math.random()-.4)*a*.01));M.vram.used=j(M.vram.used||6,15);M.ram.used=j(M.ram.used||4,12.7);M.disk.used=j(M.disk.used||30,112);M.uptime+=2.5;M.idle=Math.max(0,M.idle-2.5)}
   return{...M,logs:undefined,ev:undefined};
 }
@@ -198,17 +269,17 @@ function mock(p,o){
 async function api(p,o={}){if(DEMO)return mock(p,o);const r=await fetch(p,o);if(!r.ok)throw new Error((await r.text())||r.status);return r.json()}
 const post=(p,b,h={})=>api(p,{method:"POST",headers:{"Content-Type":"application/json",...h},body:typeof b==="string"?b:JSON.stringify(b)});
 function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
-async function act(fn,ok){try{await fn();if(ok)toast(ok);tick()}catch(e){toast("Olmadı: "+e.message)}}
+async function act(fn,ok){try{await fn();if(ok)toast(ok);tick()}catch(e){toast("Failed: "+e.message)}}
 
 const gb=n=>(n||0).toFixed(1),pct=(u,t)=>t>0?Math.min(100,u/t*100):0;
 const hm=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=s%3600/60|0;return h?h+" sa "+m+" dk":m+" dk "+(s%60)+" sn"};
-const DRV={on:"Bağlı",wait:"Bağlanıyor…",err:"Hata",off:"Bağlı değil"};
+const DRV={on:"Connected",wait:"Connecting…",err:"Error",off:"Disconnected"};
 
 function render(s){
   S=s;const on=s.connected,v=s.vram,p=pct(v.used,v.total),d=s.drive||{state:"off"};
-  $("#pill").textContent=s.waking?"Uyanıyor…":on?"Bağlı":"Bağlı değil";
+  $("#pill").textContent=s.waking?"Starting…":on?"Connected":"Disconnected";
   $("#pill").dataset.s=s.waking?"w":on?"on":"off";
-  $("#gpu").textContent=on?s.gpu:s.waking?"Colab hazırlanıyor":"Colab sunucusu kapalı";
+  $("#gpu").textContent=on?s.gpu:s.waking?"Preparing Colab":"Colab server stopped";
   $("#model").textContent=on&&s.model?s.model:(s.msg||"");
   const f=$("#tf");f.style.width=p+"%";f.dataset.l=p>90?"h":p>75?"m":"";
   const step=v.total>=40?8:4;$("#tank").style.setProperty("--t",(v.total?step/v.total*100:10)+"%");
@@ -220,10 +291,15 @@ function render(s){
   $("#drv").textContent=DRV[d.state]||DRV.off;
   $("#drvn").textContent=d.state==="on"?(d.path||""):(d.note||"");
   $("#dm").disabled=!on||d.state==="wait";
+  $("#wsDrive").disabled=!on||d.state!=="on";$("#drawerDrive").disabled=!on||d.state!=="on";
+  $("#customOAuthState").textContent=s.customOAuth?(s.fullDriveScope?"Custom OAuth · full MyDrive access":"Custom OAuth client enabled"):(s.loggedIn?"Default OAuth · drive.file":"");
+  $("#customOAuthInput").placeholder=s.customOAuth?"Custom OAuth JSON saved":'{"installed":{"client_id":"...","client_secret":"..."}}';
   $("#login").hidden=!!s.loggedIn;
   $("#wake").disabled=!s.loggedIn||s.waking||on;
   $("#off").disabled=!on&&!(s.vms>0);
   const l=$("#srv");l.hidden=!s.serverUrl||!on;l.href=s.serverUrl||"#";
+  if(on&&!wasConnected){if(!$("#fileDrawer").hidden)loadFiles(currentDrawerPath,"drawer");if(!$('[data-pane="dosyalar"]').hidden)loadFiles(currentWsPath,"workspace")}
+  wasConnected=!!on;
   ks();
 }
 
@@ -238,32 +314,38 @@ async function tick(){
   try{
     render(await api("/api/status"));
     const l=await api("/api/logs?since="+since);since=l.next;if(l.lines.length)addLog(l.lines);
-  }catch(e){$("#pill").textContent="TV’ye ulaşılamıyor";$("#pill").dataset.s="off"}
+  }catch(e){$("#pill").textContent="Cannot reach TV";$("#pill").dataset.s="off"}
 }
 setInterval(()=>{if(!document.hidden)tick()},2500);tick();
 
 /* Sekmeler */
-$("nav").onclick=e=>{const t=e.target.dataset.t;if(!t)return;
+$("nav").onclick=e=>{const t=e.target.closest("[data-t]")?.dataset.t;if(!t)return;
   $$("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));
   $$("[data-pane]").forEach(p=>p.hidden=p.dataset.pane!==t);
-  if(t==="defter")$$("#cells textarea").forEach(grow)};
+  if(t==="defter")$$("#cells textarea").forEach(grow);
+  if(t==="dosyalar"&&S.connected)loadFiles(currentWsPath,"workspace")};
 
-/* GPU seçimi, uyandırma, kesme, Drive */
+/* GPU selection, startup, disconnect, and Drive */
 $("#gpus").innerHTML=GPUS.map(g=>`<button class="chip" data-g="${g}" aria-pressed="${g===gpu}">${g}</button>`).join("");
 $("#gpus").onclick=e=>{const g=e.target.dataset.g;if(!g)return;gpu=g;$$(".chip").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g===g))};
-$("#wake").onclick=()=>act(()=>post("/api/wake",{gpu}),"Uyandırma isteği gönderildi");
-function disarm(){clearTimeout(armT);const b=$("#off");delete b.dataset.arm;b.textContent="Bağlantıyı kes"}
+$("#wake").onclick=()=>act(()=>post("/api/wake",{gpu}),"Start request sent");
+function disarm(){clearTimeout(armT);const b=$("#off");delete b.dataset.arm;b.textContent="Disconnect"}
 $("#off").onclick=e=>{const b=e.currentTarget;
-  if(!b.dataset.arm){b.dataset.arm=1;b.textContent="Emin misiniz? Tekrar dokunun";armT=setTimeout(disarm,3000);return}
-  disarm();act(()=>post("/api/disconnect",{}),"Örnekler serbest bırakılıyor")};
-$("#dm").onclick=()=>act(()=>post("/api/drive/mount",{}),"Drive bağlama isteği gönderildi");
+  if(!b.dataset.arm){b.dataset.arm=1;b.textContent="Are you sure? Tap again";armT=setTimeout(disarm,3000);return}
+  disarm();act(()=>post("/api/disconnect",{}),"Releasing runtimes")};
+$("#dm").onclick=()=>act(()=>post("/api/drive/mount",{}),"Drive mount request sent");
 
-/* Google girişi (telefondan) */
+/* Google sign-in (from phone) */
 $("#oa").onclick=async()=>{const w=window.open("","_blank");
-  try{const r=await api("/api/oauth/start");w.location=r.authUrl}catch(e){w.close();toast("Bağlantı alınamadı: "+e.message)}};
-$("#cs").onclick=()=>{const code=$("#code").value.trim();if(code)act(()=>post("/api/oauth/code",{code}),"Kod gönderildi")};
+  try{const r=await api("/api/oauth/start"),fb=$("#oauthFallback");fb.href=r.authUrl;fb.hidden=!!w;
+    if(w)w.location=r.authUrl;else{fb.hidden=false;toast("Popup blocked; use the link below")}}
+  catch(e){if(w)w.close();toast("Connection failed: "+e.message)}};
+$("#cs").onclick=()=>{const code=$("#code").value.trim();if(code)act(()=>post("/api/oauth/code",{code}),"Code submitted")};
+$("#saveCustomOAuth").onclick=()=>{const json=$("#customOAuthInput").value.trim();if(!json){toast("Paste OAuth JSON first");return}
+  act(async()=>{const result=await post("/api/oauth/custom",{json});toast(result.reloginRequired?"OAuth saved; sign in again":"Custom OAuth JSON saved")})};
+$("#clearCustomOAuth").onclick=()=>act(async()=>{await post("/api/oauth/custom",{json:""});$("#customOAuthInput").value=""},"Reset to the default OAuth client");
 
-/* ---------- Defter (Colab benzeri hücreler) ---------- */
+/* ---------- Notebook (Colab-style cells) ---------- */
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 const ansi=s=>String(s).replace(/\x1b\[[0-9;]*[A-Za-z]/g,"");
 const cellById=id=>NB.cells.find(c=>c.id==id);
@@ -271,23 +353,35 @@ const mk=(t,src="")=>({id:nid++,t,src,n:null,o:[],run:0});
 const sv=()=>{try{localStorage.setItem("ec.nb",JSON.stringify({name:NB.name,nid,cells:NB.cells.map(({id,t,src,n})=>({id,t,src,n}))}))}catch(e){}};
 const md=s=>esc(s).split("\n").map(l=>{const h=l.match(/^(#{1,3})\s+(.*)/);if(h)l=`<b style="font-size:${20-h[1].length*2}px">${h[2]}</b>`;return l.replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/`(.+?)`/g,"<code>$1</code>")}).join("<br>");
 const grow=t=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight+2,520)+"px"};
-/* Drive zaten bağlı olduğu için drive.mount(...) çağrısı atlanır. */
-const fix=s=>s.replace(/\bdrive\.mount\s*\([^()]*\)/g,'print("Drive zaten bağlı: /content/drive")');
-const ready=()=>S.connected||(toast("Önce Durum sekmesinden Colab’ı uyandırın"),false);
+/* Skip drive.mount because Drive is already mounted. */
+const fix=s=>s.replace(/(?:google\.colab\.)?\bdrive\.mount\s*\([^()]*\)/g,'print("Drive already mounted: /content/drive/MyDrive")');
+const ready=()=>S.connected||(toast("Start Colab from the Overview tab first"),false);
+function copyTextSafe(text,message){
+  if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>toast(message)).catch(()=>fallbackCopy(text,message))}
+  else fallbackCopy(text,message);
+}
+function fallbackCopy(text,message){
+  try{
+    const field=document.createElement("textarea");field.value=text;field.setAttribute("readonly","");
+    field.style.cssText="position:fixed;left:-9999px;top:0;opacity:0";document.body.appendChild(field);
+    field.select();field.setSelectionRange(0,text.length);
+    const copied=document.execCommand("copy");field.remove();toast(copied?message:"Copyma desteklenmiyor");
+  }catch(_){toast("Copyma desteklenmiyor")}
+}
 
 function oh(o){
   if(o.output_type==="stream")return`<div${o.name==="stderr"?' class="er"':""}>${esc(ansi(o.text))}</div>`;
   if(o.output_type==="error")return`<div class="er">${esc(ansi((o.traceback||[o.ename+": "+o.evalue]).join("\n")))}</div>`;
   const d=o.data||{},png=d["image/png"],im=png||d["image/jpeg"];
-  if(im)return`<img alt="Hücre çıktısı" src="data:${png?"image/png":"image/jpeg"};base64,${String(im).trim()}">`;
-  if(d["text/html"])return`<iframe sandbox title="Hücre çıktısı" srcdoc="${esc(d["text/html"]).replace(/"/g,"&quot;")}"></iframe>`;
+  if(im)return`<img alt="Cell output" src="data:${png?"image/png":"image/jpeg"};base64,${String(im).trim()}">`;
+  if(d["text/html"])return`<iframe sandbox title="Cell output" srcdoc="${esc(d["text/html"]).replace(/"/g,"&quot;")}"></iframe>`;
   return`<div>${esc(ansi(d["text/plain"]||""))}</div>`}
 
 function ch(c){const code=c.t==="code";
   return`<div class="cell" id="c${c.id}" data-id="${c.id}"${c.run?" data-run":""}>
-<div class="ch">${code?`<button class="btn pri" data-a="run" aria-label="Çalıştır veya durdur">${c.run?"■":"▶"}</button><span id="n${c.id}">[${c.run?"*":c.n||" "}]</span>`:"<span>Metin</span>"}<span class="sp"></span>
-<button class="btn" data-a="up" aria-label="Yukarı taşı">↑</button><button class="btn" data-a="dn" aria-label="Aşağı taşı">↓</button><button class="btn" data-a="ty">${code?"Kod":"Metin"}</button><button class="btn" data-a="rm">Sil</button></div>
-<textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Hücre içeriği" placeholder="${code?"Kodu yazın · Shift+Enter çalıştırır":"Metin (Markdown)"}">${esc(c.src)}</textarea>
+<div class="ch">${code?`<button class="btn pri" data-a="run" aria-label="Run or interrupt">${c.run?"■":"▶"}</button><span id="n${c.id}">[${c.run?"*":c.n||" "}]</span>`:"<span>Text</span>"}<span class="sp"></span>
+<button class="btn" data-a="up" aria-label="Move up">↑</button><button class="btn" data-a="dn" aria-label="Move down">↓</button><button class="btn" data-a="copy">Copy</button><button class="btn" data-a="ty">${code?"Code":"Text"}</button><button class="btn" data-a="rm">Delete</button></div>
+<textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Cell content" placeholder="${code?"Write code · Shift+Enter runs":"Text (Markdown)"}">${esc(c.src)}</textarea>
 ${code?"":`<div class="md" id="m${c.id}">${md(c.src)}</div>`}
 <div class="out" id="o${c.id}"${c.o.length?"":" hidden"}>${c.o.map(oh).join("")}</div></div>`}
 
@@ -297,14 +391,14 @@ function paint(c){const e=$("#c"+c.id);if(!e)return;e.toggleAttribute("data-run"
   const n=$("#n"+c.id);if(n)n.textContent="["+(c.run?"*":c.n||" ")+"]";
   const o=$("#o"+c.id);o.hidden=!c.o.length;o.innerHTML=c.o.map(oh).join("");if(c.run)o.scrollTop=o.scrollHeight;ks()}
 function ks(){const r=NB.cells.some(c=>c.run),d=(S.drive||{}).state;
-  $("#ks").textContent=NB.name+" · "+(S.connected?(r?"Çalışıyor":"Hazır"):"Bağlı değil")+" · Drive "+(d==="on"?"bağlı":d==="wait"?"bağlanıyor":"yok")}
+  $("#ks").textContent=NB.name+" · "+(S.connected?(r?"Running":"Ready"):"Disconnected")+" · Drive "+(d==="on"?"mounted":d==="wait"?"connecting":"not mounted")}
 
 async function runCell(c){
   if(!ready())return false;
   c.o=[];c.run=1;paint(c);
   const done=new Promise(r=>W[c.id]=r);
   try{await post("/api/exec",{cell:c.id,code:fix(c.src)})}
-  catch(e){delete W[c.id];c.run=0;paint(c);toast("Olmadı: "+e.message);return false}
+  catch(e){delete W[c.id];c.run=0;paint(c);toast("Failed: "+e.message);return false}
   return done}
 async function runAll(){if(!ready())return;stopAll=0;
   for(const c of NB.cells){if(c.t!=="code"||!c.src.trim())continue;if(stopAll||!(await runCell(c)))break}}
@@ -326,11 +420,11 @@ async function pollEv(){
   try{if(!document.hidden){const r=await api("/api/events?since="+evN);evN=r.next;r.events.forEach(onEv)}}catch(e){}
   setTimeout(pollEv,NB.cells.some(c=>c.run)||Object.keys(needs).length?600:1500)}
 
-/* Hücre dosya veya girdi isterse üstte kart çıkar */
+/* Show an input card when a cell requests a file or stdin value. */
 function needUI(){const b=$("#need"),a=Object.values(needs);b.hidden=!a.length;
   b.innerHTML=a.map(n=>n.kind==="upload"
-    ?`<div class="ask"><b>Hücre dosya istiyor</b><p class="mu">${esc(n.prompt||"Dosya seçin")}</p><div class="btns"><label class="btn pri">Dosya seç<input type="file" hidden ${n.multiple?"multiple":""} ${n.accept?`accept="${esc(n.accept)}"`:""} data-up="${esc(n.id)}"></label><button class="btn" data-skip="${esc(n.id)}">Vazgeç</button></div><p class="mu" data-p style="margin:10px 0 0"></p></div>`
-    :`<div class="ask"><b>Hücre yanıt bekliyor</b><p class="mu">${esc(n.prompt||"")}</p><div class="btns"><input type="${n.password?"password":"text"}" aria-label="Yanıt" data-in="${esc(n.id)}" autocomplete="off"><button class="btn pri" style="flex:0 0 auto" data-send="${esc(n.id)}">Gönder</button></div></div>`).join("")}
+    ?`<div class="ask"><b>Cell requests a file</b><p class="mu">${esc(n.prompt||"Choose filein")}</p><div class="btns"><label class="btn pri">Choose file<input type="file" hidden ${n.multiple?"multiple":""} ${n.accept?`accept="${esc(n.accept)}"`:""} data-up="${esc(n.id)}"></label><button class="btn" data-skip="${esc(n.id)}">Cancel</button></div><p class="mu" data-p style="margin:10px 0 0"></p></div>`
+    :`<div class="ask"><b>Cell is waiting for input</b><p class="mu">${esc(n.prompt||"")}</p><div class="btns"><input type="${n.password?"password":"text"}" aria-label="Response" data-in="${esc(n.id)}" autocomplete="off"><button class="btn pri" style="flex:0 0 auto" data-send="${esc(n.id)}">Submit</button></div></div>`).join("")}
 $("#need").onchange=e=>{const id=e.target.dataset.up;if(id)upload([...e.target.files],id,e.target.closest(".ask").querySelector("[data-p]"))};
 $("#need").onclick=e=>{const d=e.target.dataset;
   if(d.skip)act(()=>post("/api/upload/done?req="+encodeURIComponent(d.skip)+"&cancel=1",{}));
@@ -340,27 +434,103 @@ function up1(f,req,cb){
   const u="/api/upload?req="+encodeURIComponent(req)+"&name="+encodeURIComponent(f.name);
   if(DEMO)return post(u,{});
   return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open("POST",u);
-    x.upload.onprogress=e=>e.lengthComputable&&cb(Math.round(e.loaded/e.total*100));
-    x.onload=()=>x.status<300?ok():no(Error(x.responseText||x.status));x.onerror=()=>no(Error("ağ hatası"));x.send(f)})}
+    x.upload.onprogress=e=>e.lengthComputable&&cb?.(Math.round(e.loaded/e.total*100));
+    x.onload=()=>{if(x.status<300){try{ok(JSON.parse(x.responseText||"{}"))}catch(_){ok({})}}else no(Error(x.responseText||x.status))};
+    x.onerror=()=>no(Error("network error"));x.send(f)})}
 async function upload(fs,req,pe){
   if(!fs.length)return;
   try{for(let i=0;i<fs.length;i++)await up1(fs[i],req,p=>{if(pe)pe.textContent=`${i+1}/${fs.length} · ${fs[i].name} · %${p}`});
-    await post("/api/upload/done?req="+encodeURIComponent(req),{});toast(fs.length+" dosya yüklendi")}
-  catch(e){toast("Yükleme olmadı: "+e.message)}}
+    await post("/api/upload/done?req="+encodeURIComponent(req),{});toast(fs.length+" files uploaded");
+    if(!$("#fileDrawer").hidden)loadFiles(currentDrawerPath,"drawer");
+    if(!$('[data-pane="dosyalar"]').hidden)loadFiles(currentWsPath,"workspace")}
+  catch(e){toast("Upload failed: "+e.message)}}
 $("#mf").onchange=e=>{const f=[...e.target.files];e.target.value="";if(ready())upload(f,"manual",null)};
 
-/* Araç çubuğu */
+function normalizeWorkspacePath(path){
+  const parts=String(path||"content").replace(/^\/+|\/+$/g,"").split("/").filter(Boolean);
+  if(parts.some(part=>part===".."||part.includes("\\")||part.includes("\0")))throw Error("Invalid file path");
+  const clean=parts.filter(part=>part!==".").join("/")||"content";
+  if(clean!=="content"&&!clean.startsWith("content/"))throw Error("Only paths under /content are accessible");
+  return clean;
+}
+function parentWorkspacePath(path){const clean=normalizeWorkspacePath(path);if(clean==="content")return clean;return clean.slice(0,clean.lastIndexOf("/"))||"content"}
+async function loadFiles(path,target){
+  const clean=normalizeWorkspacePath(path),drawer=target==="drawer",list=$(drawer?"#drawerFiles":"#wsFiles"),pathEl=$(drawer?"#drawerPath":"#wsPath"),up=$(drawer?"#drawerUp":"#wsUp");
+  if(drawer)currentDrawerPath=clean;else currentWsPath=clean;
+  pathEl.textContent="/"+clean;up.disabled=clean==="content";list.replaceChildren(Object.assign(document.createElement("div"),{className:"file-empty",textContent:"Loading files…"}));
+  try{
+    const data=await api("/api/files?path="+encodeURIComponent(clean));
+    if(data.connected===false){list.replaceChildren(Object.assign(document.createElement("div"),{className:"file-empty",textContent:"Colab is disconnected. Start it from Overview first."}));return}
+    const resolved=normalizeWorkspacePath(data.path||clean);
+    if(drawer)currentDrawerPath=resolved;else currentWsPath=resolved;
+    pathEl.textContent="/"+resolved;up.disabled=resolved==="content";
+    const entries=Array.isArray(data.files)?data.files:[];
+    if(!entries.length){list.replaceChildren(Object.assign(document.createElement("div"),{className:"file-empty",textContent:"This folder is empty."}));return}
+    list.replaceChildren(...entries.map(entry=>{
+      const row=document.createElement("button");row.type="button";row.className="file-row";
+      const name=document.createElement("span");name.className="file-info";
+      const strong=document.createElement("b");strong.textContent=(entry.type==="directory"?"📁 ":"")+entry.name;
+      const small=document.createElement("small");small.textContent=entry.type==="directory"?"Folder":formatFileSize(entry.size||0);
+      name.append(strong,small);row.append(name,document.createTextNode(entry.type==="directory"?"›":"↓"));
+      row.onclick=()=>entry.type==="directory"?loadFiles(entry.path, target):downloadFile(entry.path,entry.name);
+      return row;
+    }));
+  }catch(error){list.replaceChildren(Object.assign(document.createElement("div"),{className:"file-empty",textContent:"Could not list files: "+error.message}))}
+}
+function formatFileSize(size){if(size<1024)return size+" B";if(size<1048576)return(size/1024).toFixed(1)+" KB";return(size/1048576).toFixed(1)+" MB"}
+async function downloadFile(path,name){
+  try{
+    if(DEMO){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["Demo dosya: "+path]));a.download=name||"dosya.txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);toast("Demo dosya indirildi");return}
+    const response=await fetch("/api/files/download?path="+encodeURIComponent(normalizeWorkspacePath(path)));
+    if(!response.ok)throw Error((await response.text())||response.status);
+    const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=name||path.split("/").pop()||"dosya";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+    toast("Downloadildi: "+a.download);
+  }catch(error){toast("Downloadilemedi: "+error.message)}
+}
+const fileDrawer=$("#fileDrawer"),drawerShade=$("#drawerShade");
+function openFileDrawer(){fileDrawer.hidden=false;drawerShade.hidden=false;loadFiles(currentDrawerPath,"drawer")}
+function closeFileDrawer(){fileDrawer.hidden=true;drawerShade.hidden=true}
+$("#openFiles").onclick=openFileDrawer;$("#closeFiles").onclick=closeFileDrawer;drawerShade.onclick=closeFileDrawer;
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeFileDrawer()});
+$("#wsContent").onclick=()=>loadFiles("content","workspace");
+$("#wsDrive").onclick=()=>loadFiles("content/drive/MyDrive","workspace");
+$("#wsUp").onclick=()=>loadFiles(parentWorkspacePath(currentWsPath),"workspace");
+$("#wsRefresh").onclick=()=>loadFiles(currentWsPath,"workspace");
+$("#drawerContent").onclick=()=>loadFiles("content","drawer");
+$("#drawerDrive").onclick=()=>loadFiles("content/drive/MyDrive","drawer");
+$("#drawerUp").onclick=()=>loadFiles(parentWorkspacePath(currentDrawerPath),"drawer");
+$("#drawerRefresh").onclick=()=>loadFiles(currentDrawerPath,"drawer");
+
+$("#shareUpload").onclick=async()=>{
+  if(!ready())return;
+  const files=[...$("#sharePicker").files];if(!files.length){toast("Select files first");return}
+  const button=$("#shareUpload"),progress=$("#shareProgress");button.disabled=true;let succeeded=0;
+  try{
+    for(let i=0;i<files.length;i++){
+      const file=files[i];
+      try{await up1(file,"manual",percent=>progress.textContent=`${i+1}/${files.length} · ${file.name} · %${percent}`);succeeded++}
+      catch(error){progress.textContent=`${file.name}: ${error.message}`;throw error}
+    }
+    await post("/api/upload/done?req=manual",{});
+    $("#sharePicker").value="";progress.textContent=`${succeeded} files uploaded`;
+    toast(`${succeeded}  files uploaded to Colab`);loadFiles(currentWsPath,"workspace");
+  }catch(error){toast("Upload could not be completed: "+error.message)}
+  finally{button.disabled=false}
+};
+
+/* Toolbar */
 $(".tb").onclick=e=>{const k=e.target.dataset.k;if(!k)return;
   if(k==="addc"||k==="addm"){NB.cells.push(mk(k==="addc"?"code":"markdown"));sv();draw();scrollTo(0,document.body.scrollHeight)}
   else if(k==="all")runAll();
-  else if(k==="stop")act(async()=>{stopAll=1;await post("/api/interrupt",{})},"Durdurma isteği gönderildi");
-  else if(k==="rs"){if(confirm("Çekirdek yeniden başlatılsın mı? Değişkenler silinir."))act(()=>post("/api/restart",{}),"Çekirdek yeniden başlatılıyor")}
+  else if(k==="stop")act(async()=>{stopAll=1;await post("/api/interrupt",{})},"Interrupt request sent");
+  else if(k==="rs"){if(confirm("Restart the kernel? Variables will be lost."))act(()=>post("/api/restart",{}),"Restarting kernel")}
   else if(k==="dl")exp()};
 $("#nb").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
-  try{const j=JSON.parse(await f.text());if(!Array.isArray(j.cells))throw Error("hücre yok");
+  try{const j=JSON.parse(await f.text());if(!Array.isArray(j.cells))throw Error("no cells");
     NB.name=f.name;NB.cells=j.cells.filter(c=>c.cell_type==="code"||c.cell_type==="markdown").map(c=>mk(c.cell_type==="code"?"code":"markdown",[].concat(c.source||"").join("")));
-    if(!NB.cells.length)NB.cells.push(mk("code"));sv();draw();toast(f.name+" açıldı")}
-  catch(x){toast("Geçerli bir defter değil: "+x.message)}};
+    if(!NB.cells.length)NB.cells.push(mk("code"));sv();draw();toast(f.name+" opened")}
+  catch(x){toast("Note a valid notebook: "+x.message)}};
 function exp(){
   const sp=s=>s.match(/[^\n]*\n|[^\n]+/g)||[];
   const nb={nbformat:4,nbformat_minor:5,metadata:{kernelspec:{name:"python3",display_name:"Python 3"}},cells:NB.cells.map(c=>c.t==="code"
@@ -369,11 +539,15 @@ function exp(){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(nb)],{type:"application/json"}));
   a.download=NB.name.replace(/(\.ipynb)?$/,".ipynb");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 
-/* Hücre düzenleme */
+/* Cell editing */
 $("#cells").onclick=e=>{const a=e.target.dataset.a,el=e.target.closest(".cell");if(!a||!el)return;
   const i=NB.cells.findIndex(c=>c.id==el.dataset.id),c=NB.cells[i];
   const sw=j=>{if(j<0||j>=NB.cells.length)return;[NB.cells[i],NB.cells[j]]=[NB.cells[j],NB.cells[i]];sv();draw()};
-  if(a==="run"){if(c.run)act(()=>post("/api/interrupt",{}),"Durdurma isteği gönderildi");else runCell(c)}
+  if(a==="run"){if(c.run)act(()=>post("/api/interrupt",{}),"Interrupt request sent");else runCell(c)}
+  else if(a==="copy"){
+    const text=c.o.map(o=>o.output_type==="stream"?o.text:o.output_type==="error"?(o.ename+": "+o.evalue):((o.data||{})["text/plain"]||"")).join("\n\n")||c.src;
+    copyTextSafe(text,"Copied");
+  }
   else if(a==="up")sw(i-1);
   else if(a==="dn")sw(i+1);
   else if(a==="ty"){if(c.run)return;c.t=c.t==="code"?"markdown":"code";c.o=[];sv();draw()}
@@ -386,7 +560,7 @@ $("#cells").onkeydown=e=>{
   if(e.target.tagName==="TEXTAREA"&&e.key==="Enter"&&(e.shiftKey||e.ctrlKey)){e.preventDefault();
     const c=cellById(e.target.closest(".cell").dataset.id);if(c.t==="code")runCell(c)}};
 
-/* Kayıtlı defteri geri yükle */
+/* Restore the saved notebook */
 try{const j=JSON.parse(localStorage.getItem("ec.nb")||"null");
   if(j&&j.cells&&j.cells.length){NB.name=j.name||NB.name;NB.cells=j.cells.map(c=>({...mk(c.t,c.src),id:c.id,n:c.n}))}}catch(e){}
 if(!NB.cells.length)NB.cells.push(mk("code"));
